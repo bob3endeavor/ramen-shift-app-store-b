@@ -50,7 +50,7 @@ const TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo?id_token=';
  * 変わらないので、毎回これで確認できるようにしておく）。
  * Code.gs を更新するときは、この値も一緒に上げること。
  */
-const CODE_VERSION = '2026-12-10 daily-hours-api';
+const CODE_VERSION = '2026-12-18 shift-bands-14day-block';
 
 /* ============================================================
  * Script Properties
@@ -4370,6 +4370,39 @@ function selfTest() {
   // 他の同事の画面にそのまま流れる
   eq('タグは通さない', isHHMM_('<img src=x onerror=alert(1)>'), false);
   eq('時刻の後ろにタグが続くものも通さない', isHHMM_('10:30<img src=x>'), false);
+
+  // --- 固定3バンド（Q19）とセル文字列の変換
+  eq('SHIFT_BANDS は宣言順でランチ→早番→遅番',
+    JSON.stringify(Object.keys(SHIFT_BANDS)), JSON.stringify(['lunch', 'early', 'late']));
+  eq('bandsToCellValue_：選んだ順ではなく declared 順で並ぶ',
+    bandsToCellValue_(['early', 'lunch']), '10:00\n15:00\n17:00\n24:00');
+  eq('bandsToCellValue_：未知のIDは null（fail-closed の土台）',
+    bandsToCellValue_(['lunch', 'nightowl']), null);
+
+  // --- parseShiftCell_（Q7）：{off, bands, text} への一本化
+  const multiBand = parseShiftCell_('10:00\n15:00\n17:00\n24:00');
+  eq('複数バンドは bands に2件とも残る（2つ目が消えない）',
+    JSON.stringify(multiBand.bands), JSON.stringify([
+      { id: 'lunch', start: '10:00', end: '15:00' },
+      { id: 'early', start: '17:00', end: '24:00' },
+    ]));
+  // 最大の事故リスク：2つ目以降のバンドが時間計算から黙って消えること
+  eq('複数バンドの合計分数（ランチ300＋早番420＝720分）', shiftMinutes_(multiBand), 720);
+  eq('排休は bands 空配列・off:true', JSON.stringify(parseShiftCell_('排休')),
+    JSON.stringify({ off: true, bands: [], text: '排休' }));
+
+  // --- 14日ブロック（Q18/Q23/Q27）：年またぎを必ず確かめる
+  eq('BLOCK_ANCHOR は 2026-12-28', BLOCK_ANCHOR, '2026-12-28');
+  eq('アンカー当日はブロック0', blockIndexOf_('2026-12-28'), 0);
+  eq('年またぎの1/1もブロック0（ISO週の偶奇は使わない）', blockIndexOf_('2027-01-01'), 0);
+  eq('ブロック0の最終日は1/10（14日ちょうど）', blockDatesOf_(0)[13], '2027-01-10');
+  eq('ブロック0の翌日(1/11)はブロック1', blockIndexOf_('2027-01-11'), 1);
+
+  // --- 分頁名は西暦4桁プレフィックス固定（Q41）。年なし・民國年は fail-fast
+  eq('西暦4桁は通る', JSON.stringify(parseMonthSheetName_('2027/1月排班班表')),
+    JSON.stringify({ year: 2027, month: 1 }));
+  eq('年なしは拒否', parseMonthSheetName_('1月排班班表'), null);
+  eq('民國年（3桁）は拒否', parseMonthSheetName_('115/1月排班班表'), null);
 
   // --- 本月時數排名
   const rankSample = rankRows_([

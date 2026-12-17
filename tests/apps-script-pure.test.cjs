@@ -682,6 +682,115 @@ test('confirmedMonthEntries_：確定日の複数バンドが bands として残
   eqDeep('分数は合計720分（300+420）', entries[0].minutes, 720);
 });
 
+/* ------------------------------------------------------------
+ * monthSheet_ / parseMonthSheetName_：分頁名は西暦4桁プレフィックス固定（Q41）
+ * ---------------------------------------------------------- */
+
+test('parseMonthSheetName_：西暦4桁だけを受理し、年なし・民國年は拒否する', () => {
+  eqDeep('西暦4桁は通る', g.parseMonthSheetName_('2027/1月排班班表'), { year: 2027, month: 1 });
+  eqDeep('年なしは拒否（fail-fast）', g.parseMonthSheetName_('1月排班班表'), null);
+  eqDeep('民國年（3桁）は拒否', g.parseMonthSheetName_('115/1月排班班表'), null);
+  eqDeep('13月は拒否', g.parseMonthSheetName_('2027/13月排班班表'), null);
+  eqDeep('排班班表以外は null', g.parseMonthSheetName_('工作表1'), null);
+});
+
+test('monthSheet_：年なしの分頁があっても見つけない（年付きだけを探す）', () => {
+  const yearless = fakeMonthSheet('1月排班班表', 5, []);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(yearless));
+  eqDeep('年なし分頁は見つからない', g.monthSheet_(2027, 1), null);
+});
+
+/* ------------------------------------------------------------
+ * createMonthSheet_：12月→翌年1月が同じ試算表に共存できる（Q37/Q41/Phase2項目8）
+ * ---------------------------------------------------------- */
+
+/** createMonthSheet_ が呼ぶ一通りの Range/Sheet メソッドを素通りさせる、ごく薄い分頁のふり */
+function fakeChainSheet(name) {
+  const wrote = {};               // row -> col -> value
+  let maxCol = 0, maxRow = 0;
+  function writeAt(row, col, value) {
+    (wrote[row] || (wrote[row] = {}))[col] = value;
+    if (col > maxCol) maxCol = col;
+    if (row > maxRow) maxRow = row;
+  }
+  function readAt(row, col) {
+    const v = (wrote[row] || {})[col];
+    return v === undefined ? '' : v;
+  }
+  function makeRange(row, col, numRows, numCols) {
+    numRows = numRows || 1; numCols = numCols || 1;
+    const api = new Proxy({}, {
+      get(_target, prop) {
+        if (prop === 'setValue') return (v) => { writeAt(row, col, v); return api; };
+        if (prop === 'setValues') return (vals) => {
+          for (let r = 0; r < vals.length; r++) {
+            for (let c = 0; c < vals[r].length; c++) writeAt(row + r, col + c, vals[r][c]);
+          }
+          return api;
+        };
+        if (prop === 'getValues' || prop === 'getDisplayValues') return () => {
+          const out = [];
+          for (let r = 0; r < numRows; r++) {
+            const line = [];
+            for (let c = 0; c < numCols; c++) line.push(readAt(row + r, col + c));
+            out.push(line);
+          }
+          return out;
+        };
+        if (prop === 'getBackgrounds') return () =>
+          Array.from({ length: numRows }, () => Array(numCols).fill(null));
+        // setBackground / setFontColor / setFontWeight / setHorizontalAlignment /
+        // setVerticalAlignment / setFontSize / setWrap / setNumberFormat ...
+        // はすべて自分を返すだけのチェーン可能な no-op でよい（版面の確認は対象外）。
+        return (..._args) => api;
+      },
+    });
+    return api;
+  }
+  return {
+    getName: () => name,
+    getRange: (row, col, numRows, numCols) => makeRange(row, col, numRows, numCols),
+    getLastColumn: () => maxCol,
+    getLastRow: () => maxRow,
+    getMaxColumns: () => Math.max(maxCol, 40),
+    hideColumns() {}, setColumnWidth() {}, setRowHeights() {},
+    setFrozenRows() {}, setFrozenColumns() {}, deleteColumns() {},
+  };
+}
+
+function fakeEmptySpreadsheet() {
+  const sheets = {};
+  return {
+    getSheetByName: (nm) => sheets[nm] || null,
+    getSheets: () => Object.values(sheets),
+    insertSheet(nm) {
+      const sh = fakeChainSheet(nm);
+      sheets[nm] = sh;
+      return sh;
+    },
+  };
+}
+
+test('createMonthSheet_：12月と翌年1月を同じ試算表に作っても名前が衝突しない', () => {
+  const ss = fakeEmptySpreadsheet();
+  g.__setFakeSpreadsheet(ss);
+
+  const dec = g.createMonthSheet_(ss, 2026, 12);
+  const jan = g.createMonthSheet_(ss, 2027, 1);
+  eqDeep('12月は西暦4桁つき', dec, '2026/12月排班班表');
+  eqDeep('翌年1月も西暦4桁つき（12月と別物）', jan, '2027/1月排班班表');
+  eqDeep('両方とも実在する', [!!ss.getSheetByName(dec), !!ss.getSheetByName(jan)], [true, true]);
+});
+
+test('createMonthSheet_：同じ分頁が既にあれば作り直さない（冪等）', () => {
+  const ss = fakeEmptySpreadsheet();
+  g.__setFakeSpreadsheet(ss);
+  const first = g.createMonthSheet_(ss, 2027, 2);
+  const second = g.createMonthSheet_(ss, 2027, 2);
+  eqDeep('1回目は名前を返す', first, '2027/2月排班班表');
+  eqDeep('2回目は null（上書きしない）', second, null);
+});
+
 test('monthMinutesByPerson_：月内の複数バンド日を合計しても2つ目が消えない', () => {
   const sheet = fakeMonthSheet('2027/6月排班班表', 3, [
     { name: '本人', cells: { 1: '10:00\n15:00\n17:00\n24:00', 2: '10:00\n15:00', 3: '排休' } },
