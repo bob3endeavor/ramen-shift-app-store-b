@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>store-b ムードボード — 方向探索</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&family=Zen+Old+Mincho:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;700;900&family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:wght@500;600&family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+   * store-b ムードボード — Q57: 方向探索はここで決める。実装には使わない。
+   * 3方向を並べ、1案を選んだらこのファイルは役目を終える（破棄可）。
+   * 既存店の「紙・墨・朱の判子・暖簾」は候補に入れない（Q50）。
+   * 引き継ぐのは「4の倍数の間隔／角丸の段階／アクセント1色主義」という
+   * 規律だけで、見た目は方向ごとにゼロから起こしている。
+   * ============================================================ */
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:#0b0c0e;
+    color:#e7e7ea;
+    font-family:'Noto Sans JP',sans-serif;
+    padding:32px 16px 96px;
+  }
+  .mb-head{max-width:1200px;margin:0 auto 32px}
+  .mb-head h1{font-size:20px;margin:0 0 8px;font-weight:700}
+  .mb-head p{margin:0;color:#9a9ba3;font-size:13px;line-height:1.7;max-width:60ch}
+  .mb-grid{
+    max-width:1200px;margin:0 auto;
+    display:grid;gap:24px;
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+    align-items:start;
+  }
+
+  /* ---- 共通の骨格（見た目は各方向の変数で決まる） ---- */
+  .dir{
+    border-radius:var(--r-panel);
+    background:var(--bg);
+    color:var(--ink);
+    padding:28px 24px 32px;
+    display:flex;flex-direction:column;gap:24px;
+    border:var(--dir-border,none);
+  }
+  .dir-eyebrow{
+    font-family:var(--font-num);
+    font-size:11px;letter-spacing:.14em;
+    color:var(--accent);margin:0 0 4px;
+  }
+  .dir-name{
+    font-family:var(--font-display);
+    font-weight:var(--display-weight,700);
+    font-size:28px;margin:0 0 8px;color:var(--ink);
+  }
+  .dir-manifesto{
+    font-family:var(--font-display);
+    font-weight:var(--display-weight,700);
+    font-size:15px;margin:0;color:var(--ink-2);
+  }
+
+  .dir-swatches{display:flex;flex-wrap:wrap;gap:8px}
+  .swatch{
+    display:flex;align-items:center;gap:8px;
+    padding:6px 10px 6px 6px;
+    border-radius:var(--r-ctl);
+    background:var(--surface);
+    font-family:var(--font-num);font-size:11px;color:var(--ink-2);
+    border:1px solid var(--line);
+  }
+  .swatch i{
+    width:18px;height:18px;border-radius:calc(var(--r-tag) * 0.8);
+    background:var(--sw);display:block;flex:none;
+    border:1px solid rgba(0,0,0,.08);
+  }
+
+  .dir-type{
+    background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--r-card);padding:20px;
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .type-display{
+    font-family:var(--font-display);font-weight:var(--display-weight,700);
+    font-size:26px;margin:0;color:var(--ink);line-height:1.3;
+  }
+  .type-body{
+    font-family:'Noto Sans JP',sans-serif;font-size:13px;line-height:1.9;
+    margin:0;color:var(--ink-2);
+  }
+  .type-num{
+    font-family:var(--font-num);font-size:16px;margin:0;color:var(--accent);
+    letter-spacing:.02em;
+  }
+
+  .dir-toggle{
+    background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--r-card);padding:20px;
+    display:flex;flex-direction:column;gap:12px;
+  }
+  .toggle-label{
+    font-family:var(--font-num);font-size:11px;letter-spacing:.08em;
+    color:var(--ink-2);margin:0;
+  }
+  .band-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .band-btn{
+    font-family:'Noto Sans JP',sans-serif;font-weight:700;font-size:12px;
+    border-radius:var(--r-ctl);
+    border:1px solid var(--line);
+    background:var(--surface-2);color:var(--ink);
+    padding:10px 6px;line-height:1.5;cursor:pointer;
+    border-top:var(--band-tick,1px solid var(--line));
+    transition:background .15s, color .15s, border-color .15s;
+  }
+  .band-btn span{display:block;font-family:var(--font-num);font-weight:400;font-size:10px;margin-top:2px;opacity:.8}
+  .band-btn.is-on{
+    background:var(--accent);color:var(--accent-ink);border-color:var(--accent);
+  }
+  .band-btn.band-off{color:var(--ink-2)}
+  .band-btn.band-off.is-on{background:var(--ink-2);color:var(--bg);border-color:var(--ink-2)}
+
+  /* ================= 方向 A：刻の帯（夜厨房） ================= */
+  .dir-a{
+    --bg:#15171f; --surface:#1c1f29; --surface-2:#232734;
+    --line:#343a4a; --ink:#edeef2; --ink-2:#a9aebc;
+    --accent:#e8a33d; --accent-ink:#1b140a;
+    --r-tag:4px; --r-ctl:8px; --r-card:16px; --r-panel:20px;
+    --font-display:'Zen Kaku Gothic New'; --font-num:'Space Mono',monospace;
+    --display-weight:900;
+    position:relative;overflow:hidden;
+  }
+  .dir-a::before{
+    content:"";position:absolute;inset:0 0 auto 0;height:4px;
+    background:linear-gradient(90deg,#e8a33d 0 33%,#d9693f 33% 66%,#3c4a7a 66% 100%);
+  }
+  .dir-a .band-btn[data-band="lunch"]{--band-tick:4px solid #e8a33d}
+  .dir-a .band-btn[data-band="early"]{--band-tick:4px solid #d9693f}
+  .dir-a .band-btn[data-band="late"]{--band-tick:4px solid #3c4a7a}
+
+  /* ================= 方向 B：食券式 ================= */
+  .dir-b{
+    --bg:#f2e9c9; --surface:#fffaf0; --surface-2:#ffffff;
+    --line:#1b1b1b; --ink:#1b1b1b; --ink-2:#5b5345;
+    --accent:#d7372b; --accent-ink:#fff8ec;
+    --r-tag:0px; --r-ctl:2px; --r-card:6px; --r-panel:10px;
+    --font-display:'Zen Maru Gothic'; --font-num:'DotGothic16',monospace;
+    --display-weight:900;
+    --dir-border:3px solid #1b1b1b;
+  }
+  .dir-b .dir-type, .dir-b .dir-toggle{border-width:2px;border-style:dashed}
+  .dir-b .band-btn{border-width:2px}
+  .dir-b .type-num{font-size:22px}
+
+  /* ================= 方向 C：二週の時刻表 ================= */
+  .dir-c{
+    --bg:#eef1f2; --surface:#ffffff; --surface-2:#f5f7f8;
+    --line:#c7ccd1; --ink:#1f2a37; --ink-2:#5b6672;
+    --accent:#0e7c7b; --accent-ink:#ffffff;
+    --r-tag:2px; --r-ctl:6px; --r-card:10px; --r-panel:14px;
+    --font-display:'Zen Old Mincho'; --font-num:'IBM Plex Mono',monospace;
+    --display-weight:600;
+    position:relative;padding-left:40px;
+  }
+  .dir-c .rail{
+    position:absolute;left:20px;top:28px;bottom:32px;width:2px;background:var(--line);
+  }
+  .dir-c .rail i{
+    position:absolute;left:-3px;width:8px;height:8px;border-radius:50%;
+    background:var(--accent);
+  }
+  .dir-c .rail .w1{top:0}
+  .dir-c .rail .w2{top:50%}
+  .dir-c .rail-label{
+    position:absolute;left:14px;font-family:var(--font-num);font-size:9px;
+    color:var(--ink-2);white-space:nowrap;transform:translateX(-100%) translateX(-6px);
+  }
+  .dir-c .rail-label.w1{top:-4px}
+  .dir-c .rail-label.w2{top:calc(50% - 4px)}
+
+  @media (max-width:520px){
+    .band-row{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+
+<div class="mb-head">
+  <h1>store-b ムードボード — 3方向</h1>
+  <p>
+    見た目の判断はブラウザで（Q52）。各カードの色見本・書体見本・バンドトグル（ランチ／早番／遅番／休み、Q20）を見比べて
+    1方向を選ぶ。トグルはクリックで試せる（ランチ・早番・遅番は複数選択、休みは排他）。
+    選ばれた案だけを <code>ui-kit.html</code> に実物として起こす。
+  </p>
+</div>
+
+<div class="mb-grid">
+
+  <!-- 方向 A -->
+  <section class="dir dir-a">
+    <header>
+      <p class="dir-eyebrow">方向 A</p>
+      <h2 class="dir-name">刻の帯</h2>
+      <p class="dir-manifesto">深夜も灯る、刻の帯。</p>
+    </header>
+    <div class="dir-swatches">
+      <span class="swatch"><i style="--sw:#15171f"></i>ink #15171f</span>
+      <span class="swatch"><i style="--sw:#1c1f29"></i>surface #1c1f29</span>
+      <span class="swatch"><i style="--sw:#e8a33d"></i>accent #e8a33d</span>
+      <span class="swatch"><i style="--sw:#d9693f"></i>dusk #d9693f</span>
+      <span class="swatch"><i style="--sw:#3c4a7a"></i>late #3c4a7a</span>
+    </div>
+    <div class="dir-type">
+      <p class="type-display">ランチ 10:00–15:00</p>
+      <p class="type-body">来週のシフト希望を、次の画面から提出してください。締切は期首の前日です。</p>
+      <p class="type-num">17:00 / 24:00 / 00:00–06:00</p>
+    </div>
+    <div class="dir-toggle">
+      <p class="toggle-label">バンド選択（デモ）</p>
+      <div class="band-row" data-demo>
+        <button type="button" class="band-btn" data-band="lunch">ランチ<span>10:00–15:00</span></button>
+        <button type="button" class="band-btn" data-band="early">早番<span>17:00–24:00</span></button>
+        <button type="button" class="band-btn" data-band="late">遅番<span>00:00–06:00</span></button>
+        <button type="button" class="band-btn band-off" data-band="off">休み</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方向 B -->
+  <section class="dir dir-b">
+    <header>
+      <p class="dir-eyebrow">方向 B</p>
+      <h2 class="dir-name">食券式</h2>
+      <p class="dir-manifesto">押せばわかる、食券式。</p>
+    </header>
+    <div class="dir-swatches">
+      <span class="swatch"><i style="--sw:#f2e9c9"></i>paper #f2e9c9</span>
+      <span class="swatch"><i style="--sw:#fffaf0"></i>surface #fffaf0</span>
+      <span class="swatch"><i style="--sw:#1b1b1b"></i>ink #1b1b1b</span>
+      <span class="swatch"><i style="--sw:#d7372b"></i>accent #d7372b</span>
+    </div>
+    <div class="dir-type">
+      <p class="type-display">ランチ 10:00–15:00</p>
+      <p class="type-body">来週のシフト希望を、次の画面から提出してください。締切は期首の前日です。</p>
+      <p class="type-num">17:00 / 24:00 / 00:00–06:00</p>
+    </div>
+    <div class="dir-toggle">
+      <p class="toggle-label">バンド選択（デモ）</p>
+      <div class="band-row" data-demo>
+        <button type="button" class="band-btn" data-band="lunch">ランチ<span>10:00–15:00</span></button>
+        <button type="button" class="band-btn" data-band="early">早番<span>17:00–24:00</span></button>
+        <button type="button" class="band-btn" data-band="late">遅番<span>00:00–06:00</span></button>
+        <button type="button" class="band-btn band-off" data-band="off">休み</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 方向 C -->
+  <section class="dir dir-c">
+    <div class="rail">
+      <i class="w1"></i><span class="rail-label w1">第1週</span>
+      <i class="w2"></i><span class="rail-label w2">第2週</span>
+    </div>
+    <header>
+      <p class="dir-eyebrow">方向 C</p>
+      <h2 class="dir-name">二週の時刻表</h2>
+      <p class="dir-manifesto">二週間を、一枚の時刻表に。</p>
+    </header>
+    <div class="dir-swatches">
+      <span class="swatch"><i style="--sw:#eef1f2"></i>bg #eef1f2</span>
+      <span class="swatch"><i style="--sw:#ffffff;border-color:#c7ccd1"></i>surface #ffffff</span>
+      <span class="swatch"><i style="--sw:#1f2a37"></i>ink #1f2a37</span>
+      <span class="swatch"><i style="--sw:#0e7c7b"></i>accent #0e7c7b</span>
+    </div>
+    <div class="dir-type">
+      <p class="type-display">ランチ 10:00–15:00</p>
+      <p class="type-body">来週のシフト希望を、次の画面から提出してください。締切は期首の前日です。</p>
+      <p class="type-num">17:00 / 24:00 / 00:00–06:00</p>
+    </div>
+    <div class="dir-toggle">
+      <p class="toggle-label">バンド選択（デモ）</p>
+      <div class="band-row" data-demo>
+        <button type="button" class="band-btn" data-band="lunch">ランチ<span>10:00–15:00</span></button>
+        <button type="button" class="band-btn" data-band="early">早番<span>17:00–24:00</span></button>
+        <button type="button" class="band-btn" data-band="late">遅番<span>00:00–06:00</span></button>
+        <button type="button" class="band-btn band-off" data-band="off">休み</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // デモ用トグル挙動。Q20: 休みを押すと他3バンドは全オフ（排他）。
+  // 休み以外は複数選択可。実装の挙動確認ではなく見た目確認のためのモック。
+  document.querySelectorAll('.band-row[data-demo]').forEach(function(row){
+    row.addEventListener('click', function(ev){
+      var btn = ev.target.closest('.band-btn');
+      if (!btn) return;
+      var isOff = btn.dataset.band === 'off';
+      if (isOff) {
+        row.querySelectorAll('.band-btn').forEach(function(b){ b.classList.remove('is-on'); });
+        btn.classList.add('is-on');
+      } else {
+        row.querySelector('[data-band="off"]').classList.remove('is-on');
+        btn.classList.toggle('is-on');
+      }
+    });
+  });
+</script>
+
+</body>
+</html>
