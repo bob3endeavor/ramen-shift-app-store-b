@@ -798,6 +798,10 @@ table.pay-table tr.pay-total td{ color:var(--chili-on-board); font-weight:500; b
  * 既存の選択状態の作法を踏襲：3バンドは .preset.active と同じ ink 塗り、
  * 休みだけ既存の意味色 --off で塗る（.off-btn.active と同じ考え）。
  * 朱は新しい部品では使わない（主操作・最重要数字専用という既存の規律を守る）。
+ * Phase 5 で buildPresetGrid/PRESET_DEFS を band 対応に置き換えたら、
+ * この .band-grid/.band-btn が .preset-grid/.preset（:612-621）の後継になる。
+ * そのとき .preset-grid/.preset/.p-name/.p-time/.preset.active は .as-* と
+ * 同じ理由で死にCSSになるので、消し忘れないこと。
  * ========================================================== */
 .band-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
 .band-btn{
@@ -830,16 +834,17 @@ table.pay-table tr.pay-total td{ color:var(--chili-on-board); font-weight:500; b
 }
 .day-row:hover{ background:var(--paper); }
 .day-row .dr-date{ flex:0 0 72px; display:flex; flex-direction:column; }
+/* 土日も --ink-3 のまま（.day-card.sat/.sun の --off/--chili 塗りは4.5:1を
+   割るため踏襲しない。土／日の文字自体が曜日を伝える）。 */
 .day-row .dr-dow{ font-size:12px; color:var(--ink-3); }
-.day-row .dr-dow.sat{ color:var(--off); }
-.day-row .dr-dow.sun{ color:var(--chili); }
 .day-row .dr-dnum{ font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; color:var(--ink); }
 .day-row .dr-status{ flex:1; font-size:13px; color:var(--ink-2); }
 .day-row .dr-status.is-empty{ color:var(--ink-3); }
 /* 休みは --off を文字色にすると地と4.5:1を割るため、他と同じ --ink-2 のまま
    「休み」の文字そのもので伝える（色だけに頼らない、という既存の作法を踏襲）。 */
 .day-row.has-entry{ border-color:var(--rule-2); }
-.day-row.is-today{ box-shadow:inset 0 0 0 1px var(--today); }
+/* is-today は意図的に作らない：.day-row は次期ブロック専用（Q38）で、
+   今日は常に今期（読み取り領域）側にあり、この縦リストには現れない。 */
 /* 第2週の見出し。飾りの区切りではなく節の見出しなので divider ではなく fold-title と揃える。 */
 .week-heading{
   font-family:'Noto Serif TC', serif; font-size:15px; font-weight:600;

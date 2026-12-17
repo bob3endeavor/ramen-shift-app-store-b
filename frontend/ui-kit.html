@@ -41,8 +41,8 @@
 
   <div class="lang-bar">
     <div class="lang-switch" data-lang-demo>
-      <button type="button" class="is-on" data-lang="ja">日本語</button>
-      <button type="button" data-lang="zh">中文</button>
+      <button type="button" class="is-on" aria-pressed="true" data-lang="ja">日本語</button>
+      <button type="button" aria-pressed="false" data-lang="zh">中文</button>
     </div>
   </div>
 
@@ -153,10 +153,10 @@
     <p class="kit-note">ランチ・早番・遅番は複数選択可。休みを押すと3バンドは全オフ（排他）。
       3バンド全選択（18時間）はフロントで警告するが拒否はしない。</p>
     <div class="band-grid" data-band-demo style="max-width:360px">
-      <button type="button" class="band-btn is-on" data-band="lunch"><span class="b-name">ランチ</span><span class="b-time">10:00–15:00</span></button>
-      <button type="button" class="band-btn is-on" data-band="early"><span class="b-name">早番</span><span class="b-time">17:00–24:00</span></button>
-      <button type="button" class="band-btn" data-band="late"><span class="b-name">遅番</span><span class="b-time">00:00–06:00</span></button>
-      <button type="button" class="band-btn band-off" data-band="off"><span class="b-name">休み</span></button>
+      <button type="button" class="band-btn is-on" aria-pressed="true" data-band="lunch"><span class="b-name">ランチ</span><span class="b-time">10:00–15:00</span></button>
+      <button type="button" class="band-btn is-on" aria-pressed="true" data-band="early"><span class="b-name">早番</span><span class="b-time">17:00–24:00</span></button>
+      <button type="button" class="band-btn" aria-pressed="false" data-band="late"><span class="b-name">遅番</span><span class="b-time">00:00–06:00</span></button>
+      <button type="button" class="band-btn band-off" aria-pressed="false" data-band="off"><span class="b-name">休み</span></button>
     </div>
     <div class="note is-warn" style="max-width:360px">
       <span class="i i-alert"></span>
@@ -170,7 +170,7 @@
     <p class="kit-note">次期ブロックのみ編集可。1日1行、タップで上のバンドトグルを開く。第2週の境目には見出しを挟む（Q28：タブにしない）。</p>
     <div class="day-list" style="max-width:440px">
       <div class="week-heading">第1週<span class="wh-range">（12/28〜1/3）</span></div>
-      <button type="button" class="day-row has-entry is-today"><span class="dr-date"><span class="dr-dow">月</span><span class="dr-dnum">12/28</span></span><span class="dr-status">ランチ・早番</span></button>
+      <button type="button" class="day-row has-entry"><span class="dr-date"><span class="dr-dow">月</span><span class="dr-dnum">12/28</span></span><span class="dr-status">ランチ・早番</span></button>
       <button type="button" class="day-row has-entry"><span class="dr-date"><span class="dr-dow">火</span><span class="dr-dnum">12/29</span></span><span class="dr-status">遅番</span></button>
       <button type="button" class="day-row has-entry"><span class="dr-date"><span class="dr-dow">水</span><span class="dr-dnum">12/30</span></span><span class="dr-status">休み</span></button>
       <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow">木</span><span class="dr-dnum">12/31</span></span><span class="dr-status is-empty">未提出</span></button>
@@ -181,7 +181,8 @@
       <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow">火</span><span class="dr-dnum">1/5</span></span><span class="dr-status is-empty">未提出</span></button>
     </div>
     <div class="block-readonly" style="max-width:440px">
-      <div class="section-title" style="margin:0 0 12px"><span class="num">—</span><h2 style="font-size:16px">今期（読み取り専用）</h2><span class="sub">変更は店長へLINEで</span></div>
+      <div class="section-title" style="margin:0 0 12px"><span class="num">—</span><h2 style="font-size:16px">今期（読み取り専用・14日）</h2><span class="sub">変更は店長へLINEで</span></div>
+      <div class="week-heading">第1週<span class="wh-range">（12/14〜12/20）</span></div>
       <div class="day-strip">
         <div class="day-card has-shift"><span class="dow">月</span><span class="mnum"></span><span class="dnum">14</span><span class="mark">●</span></div>
         <div class="day-card has-shift"><span class="dow">火</span><span class="mnum"></span><span class="dnum">15</span><span class="mark">●</span></div>
@@ -191,6 +192,16 @@
         <div class="day-card sat"><span class="dow sat">土</span><span class="mnum"></span><span class="dnum">19</span><span class="mark"></span></div>
         <div class="day-card sun"><span class="dow sun">日</span><span class="mnum"></span><span class="dnum">20</span><span class="mark"></span></div>
       </div>
+      <div class="week-heading">第2週<span class="wh-range">（12/21〜12/27）</span></div>
+      <div class="day-strip">
+        <div class="day-card has-shift"><span class="dow">月</span><span class="mnum"></span><span class="dnum">21</span><span class="mark">●</span></div>
+        <div class="day-card"><span class="dow">火</span><span class="mnum"></span><span class="dnum">22</span><span class="mark"></span></div>
+        <div class="day-card has-shift"><span class="dow">水</span><span class="mnum"></span><span class="dnum">23</span><span class="mark">●</span></div>
+        <div class="day-card has-off"><span class="dow">木</span><span class="mnum"></span><span class="dnum">24</span><span class="mark">休</span></div>
+        <div class="day-card has-shift"><span class="dow">金</span><span class="mnum"></span><span class="dnum">25</span><span class="mark">●</span></div>
+        <div class="day-card sat"><span class="dow sat">土</span><span class="mnum"></span><span class="dnum">26</span><span class="mark"></span></div>
+        <div class="day-card sun"><span class="dow sun">日</span><span class="mnum"></span><span class="dnum">27</span><span class="mark"></span></div>
+      </div>
     </div>
   </section>
 
@@ -198,9 +209,11 @@
   <section class="section">
     <div class="section-title"><span class="num">06</span><h2>管理表（7日×2タブ）</h2></div>
     <p class="kit-note">14列は横幅に入らないため、ブロックを7日×2タブで表示（Q26）。氏名列は sticky。</p>
-    <div class="tab-bar" role="tablist">
-      <button type="button" class="tab-btn is-on" role="tab">第1週</button>
-      <button type="button" class="tab-btn" role="tab">第2週</button>
+    <!-- この静止デモはタブを押しても表の中身は切り替わらない（見た目だけの静的カタログ）ため、
+         ARIAのタブロールは付けない。実際のタブ切り替えとARIAの完全な実装はPhase 5のadmin.jsで行う。 -->
+    <div class="tab-bar">
+      <button type="button" class="tab-btn is-on">第1週</button>
+      <button type="button" class="tab-btn">第2週</button>
     </div>
     <div class="preview-wrap">
       <table class="matrix admin-matrix">
@@ -238,12 +251,12 @@
   <!-- 07 週プルダウン -->
   <section class="section">
     <div class="section-title"><span class="num">07</span><h2>週プルダウン（過去閲覧）</h2></div>
-    <p class="kit-note">下部の読み取り領域で、過去の週を7日単位のまま選ぶ（Q25）。</p>
+    <p class="kit-note">今期（14日、05で常時表示）より前の週を7日単位のまま選ぶ（Q25）。選択肢は今期の開始日より前から始まる。</p>
     <div class="select-wrap" style="max-width:220px">
       <select>
-        <option>今週（12/14〜12/20）</option>
         <option>先週（12/7〜12/13）</option>
         <option>2週間前（11/30〜12/6）</option>
+        <option>3週間前（11/23〜11/29）</option>
       </select>
     </div>
   </section>
@@ -337,8 +350,8 @@
     <div class="section-title"><span class="num">13</span><h2>言語切替ボタン</h2></div>
     <p class="kit-note">既定=日本語。右上に常設（本番では .noren の外側・上の帯に置く。.demo-badge との衝突を避けるため）。試算表・LINE通知文は対象外（日本語固定）。</p>
     <div style="display:flex;gap:24px">
-      <div class="lang-switch"><button type="button" class="is-on">日本語</button><button type="button">中文</button></div>
-      <div class="lang-switch"><button type="button">日本語</button><button type="button" class="is-on">中文</button></div>
+      <div class="lang-switch"><button type="button" class="is-on" aria-pressed="true">日本語</button><button type="button" aria-pressed="false">中文</button></div>
+      <div class="lang-switch"><button type="button" aria-pressed="false">日本語</button><button type="button" class="is-on" aria-pressed="true">中文</button></div>
     </div>
   </section>
 
@@ -346,16 +359,20 @@
 
 <script>
   // キット内のデモ挙動のみ。本番ロジックは Phase 5 で app.js / admin.js に実装する。
+  function setPressed(btn, on) {
+    btn.classList.toggle('is-on', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
   document.querySelectorAll('[data-band-demo]').forEach(function (row) {
     row.addEventListener('click', function (ev) {
       var btn = ev.target.closest('.band-btn');
       if (!btn) return;
       if (btn.dataset.band === 'off') {
-        row.querySelectorAll('.band-btn').forEach(function (b) { b.classList.remove('is-on'); });
-        btn.classList.add('is-on');
+        row.querySelectorAll('.band-btn').forEach(function (b) { setPressed(b, false); });
+        setPressed(btn, true);
       } else {
-        row.querySelector('[data-band="off"]').classList.remove('is-on');
-        btn.classList.toggle('is-on');
+        setPressed(row.querySelector('[data-band="off"]'), false);
+        setPressed(btn, !btn.classList.contains('is-on'));
       }
     });
   });
@@ -363,8 +380,8 @@
     row.addEventListener('click', function (ev) {
       var btn = ev.target.closest('button');
       if (!btn) return;
-      row.querySelectorAll('button').forEach(function (b) { b.classList.remove('is-on'); });
-      btn.classList.add('is-on');
+      row.querySelectorAll('button').forEach(function (b) { setPressed(b, false); });
+      setPressed(btn, true);
     });
   });
 </script>
