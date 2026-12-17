@@ -224,6 +224,28 @@ function blockDatesOf_(index) {
 }
 
 /**
+ * 指定した日付が属する今期ブロックと、その次の次期ブロックの情報。
+ * Q38: 員工画面は次期を編集・今期は読み取り専用。handleBootstrap_ がこれを
+ * そのまま配って、前端が BLOCK_ANCHOR を自前で持たずに済むようにする
+ * （Q19 のバンド定義と同じ理由＝サーバーとフロントの同期ズレ防止）。
+ */
+function blockInfoFor_(dateStr) {
+  const index = blockIndexOf_(dateStr);
+  const current = blockDatesOf_(index);
+  const next = blockDatesOf_(index + 1);
+  return {
+    current: { index: index, dates: current, start: current[0] },
+    next: { index: index + 1, dates: next, start: next[0] },
+  };
+}
+
+/** 試算表のタイムゾーンでの「今日」を YYYY-MM-DD で返す（tomorrowISO_ と同じ方式）。 */
+function todayISO_() {
+  const tz = ss_().getSpreadsheetTimeZone() || 'Asia/Taipei';
+  return Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+}
+
+/**
  * 同一次執行內重複用同一個 Spreadsheet 物件。
  * SPREADSHEET_ID 留空時用綁定的試算表（container-bound script）。
  */
@@ -1438,6 +1460,22 @@ function bandsToCellValue_(bandIds) {
 }
 
 /**
+ * 送出排班 API（Q16）の入力をセルに書く値へ解決する。
+ * {clear:true} / {off:true} / {bands:[...]} の順で優先する（clear > off > bands）。
+ * bands が空・無指定なら missing_bands、未知のIDが混ざっていれば bad_band で
+ * 拒否する（fail-closed）。
+ */
+function shiftValueFromBody_(body) {
+  if (body && body.clear) return { ok: true, value: '' };
+  if (body && body.off) return { ok: true, value: '休み' };
+  const bandIds = (body && Array.isArray(body.bands)) ? body.bands : [];
+  if (!bandIds.length) return { ok: false, error: 'missing_bands' };
+  const value = bandsToCellValue_(bandIds);
+  if (value === null) return { ok: false, error: 'bad_band' };
+  return { ok: true, value: value };
+}
+
+/**
  * セル文字列 → [{id, start, end}, ...]。
  * 時刻らしき文字列を2個ずつ組にし、SHIFT_BANDS のどれかと完全一致すれば
  * そのIDを付ける。一致しない組（店長の手打ちなど）は id:null のまま
@@ -1485,20 +1523,6 @@ function normTime_(s) {
 function toMin_(s) {
   const parts = String(s).split(':').map(Number);
   return parts[0] * 60 + parts[1];
-}
-
-/**
- * 'HH:MM'（00:00〜23:59、ならびに遅番の終値としての 24:00）か。
- * toMin_ は形を確かめずに NaN を返すので、その前に使う。
- * Q6: 24:00 は「当日の24時＝翌日0時」として受理する（24:01 以降は拒否）。
- */
-function isHHMM_(s) {
-  const m = String(s == null ? '' : s).trim().match(/^(\d{1,2}):(\d{2})$/);
-  if (!m) return false;
-  const h = Number(m[1]), mm = Number(m[2]);
-  if (mm > 59) return false;
-  if (h === 24) return mm === 0;
-  return h <= 23;
 }
 
 /**
@@ -3147,6 +3171,11 @@ function handleBootstrap_(who, p) {
   // 未綁定・純管理員は班表を持たない。身分だけ返して前端に判断させる。
   if (who.role !== 'employee') return jsonOut_(out);
 
+  // Q19/Q38: バンド定義とブロック情報はここから配る（config.js には置かない＝
+  // サーバーとフロントの同期ズレ防止。表示ラベルの多言語化はフロント側で行う）。
+  out.shiftBands = SHIFT_BANDS;
+  out.block = blockInfoFor_(todayISO_());
+
   const dates = String(p.dates || '')
     .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
   if (dates.length) out.week = employeeWeekData_(who, dates);
@@ -4190,25 +4219,12 @@ function handleSubmitShift_(who, body) {
   const person = getRoster_(loc.sheet).find(function (p) { return p.name === who.name; });
   if (!person) return jsonOut_({ ok: false, error: 'staff_not_found' });
 
-  let value;
-  if (body.clear) {
-    value = '';
-  } else if (body.off) {
-    value = '排休\nday off';
-  } else {
-    if (!body.start || !body.end) return jsonOut_({ ok: false, error: 'missing start/end' });
-    // 時刻の形だけを通す。画面は必ず HH:MM を送ってくるが、ここは /exec に
-    // 直接叩かれる口なので形を確かめる。確かめずに連結していたので、
-    // 時刻でない文字がそのままセルに入り、それを原文で返す本週班表の経路から
-    // 他の同事の画面に流れていた（toMin_ は NaN を返し、下の比較を素通りする）。
-    if (!isHHMM_(body.start) || !isHHMM_(body.end)) {
-      return jsonOut_({ ok: false, error: 'bad_time' });
-    }
-    if (toMin_(body.end) <= toMin_(body.start)) {
-      return jsonOut_({ ok: false, error: 'end_before_start' });
-    }
-    value = body.start + '\n' + body.end;
-  }
+  // Q16: {date, bands:[...]} / {date, off:true} / {date, clear:true} を受理する。
+  // 未知のバンドIDは bad_band で拒否（fail-closed）。時刻は SHIFT_BANDS 由来で
+  // 形が保証済みなので、ここでは生の時刻文字列を検証しない（旧 start/end 契約は廃止）。
+  const resolved = shiftValueFromBody_(body);
+  if (!resolved.ok) return jsonOut_({ ok: false, error: resolved.error });
+  const value = resolved.value;
 
   // 同じ日のセルを複数の経路（本人の保存・店長の手直し）が読んでから書き
   // 戻すことがあるので、Script Lock を取って順番に通す。取れなければ
@@ -4359,20 +4375,6 @@ function selfTest() {
   eq('出勤者ゼロの日はそう返す',
     buildDayShiftMessage_('2026-10-29', [], {}).text.indexOf('沒有人上班') !== -1, true);
 
-  // --- 班別の時刻の形（submitShift が試算表へ書く前に通す関門）
-  eq('HH:MM は通る', isHHMM_('10:30'), true);
-  eq('H:MM も通る', isHHMM_('9:05'), true);
-  eq('24:00 は遅番の終値として通す', isHHMM_('24:00'), true);
-  eq('24:01 は通さない', isHHMM_('24:01'), false);
-  eq('25:00 は通さない', isHHMM_('25:00'), false);
-  eq('分が 60 以上は通さない', isHHMM_('10:60'), false);
-  eq('空は通さない', isHHMM_(''), false);
-  eq('null は通さない', isHHMM_(null), false);
-  // ここが素通りすると、時刻でない文字がセルに入り、本週班表の経路で
-  // 他の同事の画面にそのまま流れる
-  eq('タグは通さない', isHHMM_('<img src=x onerror=alert(1)>'), false);
-  eq('時刻の後ろにタグが続くものも通さない', isHHMM_('10:30<img src=x>'), false);
-
   // --- 固定3バンド（Q19）とセル文字列の変換
   eq('SHIFT_BANDS は宣言順でランチ→早番→遅番',
     JSON.stringify(Object.keys(SHIFT_BANDS)), JSON.stringify(['lunch', 'early', 'late']));
@@ -4401,6 +4403,27 @@ function selfTest() {
   eq('年またぎの1/1もブロック0（ISO週の偶奇は使わない）', blockIndexOf_('2027-01-01'), 0);
   eq('ブロック0の最終日は1/10（14日ちょうど）', blockDatesOf_(0)[13], '2027-01-10');
   eq('ブロック0の翌日(1/11)はブロック1', blockIndexOf_('2027-01-11'), 1);
+
+  // --- store-b Phase 3：API 契約（Q16）
+  // 送出 API の入力解決（clear > off > bands の優先順位、未知IDは bad_band）
+  eq('bands：declared順のセル文字列になる',
+    JSON.stringify(shiftValueFromBody_({ bands: ['early', 'lunch'] })),
+    JSON.stringify({ ok: true, value: '10:00\n15:00\n17:00\n24:00' }));
+  eq('bands：未知のIDは bad_band（fail-closed）',
+    JSON.stringify(shiftValueFromBody_({ bands: ['lunch', 'nightowl'] })),
+    JSON.stringify({ ok: false, error: 'bad_band' }));
+  eq('bands：空・無指定は missing_bands',
+    JSON.stringify(shiftValueFromBody_({})), JSON.stringify({ ok: false, error: 'missing_bands' }));
+  eq('off は正式表記「休み」を書く',
+    JSON.stringify(shiftValueFromBody_({ off: true })), JSON.stringify({ ok: true, value: '休み' }));
+  eq('clear は空文字で消す',
+    JSON.stringify(shiftValueFromBody_({ clear: true })), JSON.stringify({ ok: true, value: '' }));
+
+  // ブロック情報（handleBootstrap_ が配る今期/次期）
+  const blockInfo = blockInfoFor_('2026-12-28');
+  eq('今期はブロック0', blockInfo.current.index, 0);
+  eq('次期はブロック1', blockInfo.next.index, 1);
+  eq('次期の初日は今期の翌日（年またぎ14日後）', blockInfo.next.start, '2027-01-11');
 
   // --- 分頁名は西暦4桁プレフィックス固定（Q41）。年なし・民國年は fail-fast
   eq('西暦4桁は通る', JSON.stringify(parseMonthSheetName_('2027/1月排班班表')),

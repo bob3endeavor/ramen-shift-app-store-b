@@ -69,12 +69,14 @@ function loadGas() {
   `;
   
   const exported = [
-    'parseShiftCell_', 'cellColorStatus_', 'round1_', 'isHHMM_', 'toMin_', 'shiftMinutes_',
+    'parseShiftCell_', 'cellColorStatus_', 'round1_', 'toMin_', 'shiftMinutes_',
     // store-b Phase 2：固定バンド・14日ブロック・年付き分頁
     'SHIFT_BANDS', 'bandsToCellValue_', 'cellValueToBands_',
     'BLOCK_ANCHOR', 'blockIndexOf_', 'blockDatesOf_',
     'monthSheet_', 'createMonthSheet_', 'parseMonthSheetName_',
     'dayShiftList_', 'dayOverlapData_', 'monthMinutesByPerson_', 'confirmedMonthEntries_',
+    // store-b Phase 3：API 契約（送出排班の入力解決・ブロック情報）
+    'shiftValueFromBody_', 'blockInfoFor_', 'handleSubmitShift_',
     // 見出しの土日・祝日の色（データ行には付けない）まわり
     'taiwanHolidayRead_', 'holidayTableStatus_', 'refreshHeaderWeekendHolidayColors_',
     'refreshMonthHeader_', 'clearOldWeekendBg_', 'HEADER_BG',
@@ -427,11 +429,13 @@ test('ブレーカーは Google と LINE で同じ鍵を共有する（UrlFetch 
  * Q6: 24:00 は遅番の終値として通す（翌日 0 時を同日欄の終わりとして書く）。
  * ========================================================== */
 
-test('isHHMM_ は 24:00 だけを境界として通す', () => {
-  eqDeep('24:00 は通す（遅番の終値）', g.isHHMM_('24:00'), true);
-  eqDeep('24:01 は通さない', g.isHHMM_('24:01'), false);
-  eqDeep('25:00 は通さない', g.isHHMM_('25:00'), false);
-  eqDeep('23:59 は通す（従来どおり）', g.isHHMM_('23:59'), true);
+test('toMin_ は 24:00 を1440分として受け入れる（isHHMM_ は Q16 で廃止）', () => {
+  // Q16 で送出 API が bands 契約に一本化され、生の時刻文字列を検証していた
+  // isHHMM_ の唯一の呼び出し元（handleSubmitShift_ 旧経路）が消えたため、
+  // isHHMM_ 自体を削除した（死んだ関門を残さない）。toMin_ はバンドの時刻
+  // （SHIFT_BANDS 由来で形が保証済み）を分に変換する経路としてまだ使う。
+  eqDeep('24:00 は1440分', g.toMin_('24:00'), 1440);
+  eqDeep('23:59 は1439分', g.toMin_('23:59'), 1439);
 });
 
 /* ------------------------------------------------------------
@@ -571,8 +575,10 @@ test('blockIndexOf_ と blockDatesOf_ は往復する', () => {
 function fakeMonthSheet(name, daysInMonth, people) {
   const header = ['職稱', '姓名', 'Email'];
   for (let d = 1; d <= daysInMonth; d++) header.push(d);
+  const overwritten = {};   // row -> col -> value。setValue で書いた分だけ上書きして読み戻す。
 
   function cellAt(row, col) {
+    if ((overwritten[row] || {}).hasOwnProperty(col)) return overwritten[row][col];
     if (row === 1) return header[col - 1];
     if (row === 2) return '';
     const person = people[row - STAFF_START_ROW_];
@@ -609,6 +615,7 @@ function fakeMonthSheet(name, daysInMonth, people) {
         getDisplayValues: () => slice(row, col, numRows, numCols, cellAt),
         getDisplayValue: () => cellAt(row, col),
         getBackgrounds: () => slice(row, col, numRows, numCols, colorAt),
+        setValue(v) { (overwritten[row] || (overwritten[row] = {}))[col] = v; },
       };
     },
   };
@@ -803,4 +810,116 @@ test('monthMinutesByPerson_：月内の複数バンド日を合計しても2つ�
   eqDeep('合計1020分（2つ目のバンドが消えていたら720分で止まる）', rows[0].minutes, 1020);
   eqDeep('出勤日数は2日', rows[0].days, 2);
   eqDeep('排休は1日', rows[0].offDays, 1);
+});
+
+/* ============================================================
+ * store-b Phase 3 — API 契約（Q16）
+ * フロントは {date, bands:[...]} / {date, off:true} / {date, clear:true} を送る。
+ * 未知のバンドIDは bad_band で拒否（fail-closed）。
+ * ========================================================== */
+
+/* ------------------------------------------------------------
+ * shiftValueFromBody_：送出 API の入力 → セルに書く値（純関数）
+ * ---------------------------------------------------------- */
+
+test('shiftValueFromBody_：bands は declared 順のセル文字列になる', () => {
+  eqDeep('ランチ＋早番（選んだ順ではなく declared 順）',
+    g.shiftValueFromBody_({ date: '2027-01-05', bands: ['early', 'lunch'] }),
+    { ok: true, value: '10:00\n15:00\n17:00\n24:00' });
+  eqDeep('遅番のみ',
+    g.shiftValueFromBody_({ date: '2027-01-05', bands: ['late'] }),
+    { ok: true, value: '00:00\n06:00' });
+});
+
+test('shiftValueFromBody_：未知のバンドIDは bad_band で拒否する（fail-closed）', () => {
+  eqDeep('存在しないID', g.shiftValueFromBody_({ bands: ['lunch', 'nightowl'] }),
+    { ok: false, error: 'bad_band' });
+});
+
+test('shiftValueFromBody_：bands が空・無指定は missing_bands', () => {
+  eqDeep('空配列', g.shiftValueFromBody_({ bands: [] }), { ok: false, error: 'missing_bands' });
+  eqDeep('bands キーそのものが無い', g.shiftValueFromBody_({}), { ok: false, error: 'missing_bands' });
+});
+
+test('shiftValueFromBody_：off は正式表記「休み」を書く', () => {
+  eqDeep('off:true', g.shiftValueFromBody_({ off: true }), { ok: true, value: '休み' });
+});
+
+test('shiftValueFromBody_：clear は空文字で消す', () => {
+  eqDeep('clear:true', g.shiftValueFromBody_({ clear: true }), { ok: true, value: '' });
+});
+
+test('shiftValueFromBody_：優先順位は clear > off > bands', () => {
+  eqDeep('clear と off が両方立っていたら clear が勝つ',
+    g.shiftValueFromBody_({ clear: true, off: true }), { ok: true, value: '' });
+  eqDeep('off と bands が両方立っていたら off が勝つ',
+    g.shiftValueFromBody_({ off: true, bands: ['lunch'] }), { ok: true, value: '休み' });
+});
+
+/* ------------------------------------------------------------
+ * blockInfoFor_：今期／次期ブロックの日付配列・期首日（Q38/handleBootstrap_用）
+ * ---------------------------------------------------------- */
+
+test('blockInfoFor_：今期と次期のブロックを返す（年またぎも正しい）', () => {
+  const info = g.blockInfoFor_('2026-12-28');
+  eqDeep('今期はブロック0', info.current.index, 0);
+  eqDeep('今期の初日', info.current.start, '2026-12-28');
+  eqDeep('今期は14日ぶん', info.current.dates.length, 14);
+  eqDeep('次期はブロック1', info.next.index, 1);
+  eqDeep('次期の初日（今期の翌日）', info.next.start, '2027-01-11');
+  eqDeep('次期も14日ぶん', info.next.dates.length, 14);
+});
+
+test('blockInfoFor_：ブロックの途中の日付でも同じ今期を指す', () => {
+  const info = g.blockInfoFor_('2027-01-05');
+  eqDeep('ブロック0の途中でも今期はブロック0', info.current.index, 0);
+  eqDeep('今期の初日は変わらずアンカー日', info.current.start, '2026-12-28');
+});
+
+/* ------------------------------------------------------------
+ * handleSubmitShift_：bad_band は拒否してセルを書き換えない（fail-closed を
+ * 実際の書き込み経路で固定する）。既存の Script Lock 経路はそのまま使う。
+ * ---------------------------------------------------------- */
+
+test('handleSubmitShift_：bad_band はセルを書き換えずに拒否を返す', () => {
+  const sheet = fakeMonthSheet('2027/7月排班班表', 5, [
+    { name: '本人', cells: { 2: '10:00\n15:00' } },   // 既存値＝ランチ
+  ]);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
+
+  const result = JSON.parse(g.handleSubmitShift_(
+    { role: 'employee', name: '本人' },
+    { date: '2027-07-02', bands: ['lunch', 'nightowl'] }
+  ));
+  eqDeep('bad_band で拒否', result, { ok: false, error: 'bad_band' });
+  eqDeep('セルは書き換わらない（既存値のまま）',
+    sheet.getRange(STAFF_START_ROW_, 5).getDisplayValue(), '10:00\n15:00');
+});
+
+test('handleSubmitShift_：有効な複数バンドはdeclared順のセル文字列を書く', () => {
+  const sheet = fakeMonthSheet('2027/8月排班班表', 5, [
+    { name: '本人', cells: {} },
+  ]);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
+
+  const result = JSON.parse(g.handleSubmitShift_(
+    { role: 'employee', name: '本人' },
+    { date: '2027-08-03', bands: ['early', 'lunch'] }
+  ));
+  eqDeep('ok:true', result.ok, true);
+  eqDeep('書き込んだ値はランチ→早番のdeclared順',
+    sheet.getRange(STAFF_START_ROW_, 6).getDisplayValue(), '10:00\n15:00\n17:00\n24:00');
+});
+
+test('handleSubmitShift_：off は「休み」、clear は空文字をセルに書く', () => {
+  const sheet = fakeMonthSheet('2027/9月排班班表', 5, [
+    { name: '本人', cells: { 2: '10:00\n15:00' } },
+  ]);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
+
+  JSON.parse(g.handleSubmitShift_({ role: 'employee', name: '本人' }, { date: '2027-09-04', off: true }));
+  eqDeep('off は「休み」', sheet.getRange(STAFF_START_ROW_, 7).getDisplayValue(), '休み');
+
+  JSON.parse(g.handleSubmitShift_({ role: 'employee', name: '本人' }, { date: '2027-09-02', clear: true }));
+  eqDeep('clear は空文字', sheet.getRange(STAFF_START_ROW_, 5).getDisplayValue(), '');
 });
