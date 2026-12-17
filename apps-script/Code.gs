@@ -3176,14 +3176,18 @@ function handleBootstrap_(who, p) {
   out.shiftBands = SHIFT_BANDS;
   out.block = blockInfoFor_(todayISO_());
 
+  // dates/thisDates を省略したら block（次期/今期）の日付で代替する。
+  // これが無いと「前端が BLOCK_ANCHOR を自前で持たずに済む」という block を
+  // 配る目的（上のコメント）を果たせない——前端は結局、省略できる口が無ければ
+  // 自分で次期の日付を組み立てる必要が残ってしまう。
   const dates = String(p.dates || '')
     .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-  if (dates.length) out.week = employeeWeekData_(who, dates);
+  out.week = employeeWeekData_(who, dates.length ? dates : out.block.next.dates);
 
-  // 「今週のシフト（確定）」。thisDates が付いているときだけ同梱する
+  // 「今週のシフト（確定）」。
   const thisDates = String(p.thisDates || '')
     .split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-  if (thisDates.length) out.confirmed = confirmedWeekData_(thisDates);
+  out.confirmed = confirmedWeekData_(thisDates.length ? thisDates : out.block.current.dates);
 
   out.month = monthHoursData_(who, {});
   out.ranking = monthRankingData_(who, {});
@@ -4137,10 +4141,11 @@ function handleUnlinkAdminNotify_(who) {
  * 首次登入綁定：
  *   { token, id_token, action:'linkAccount', name:'李小華' }
  *
- * 送出排班（姓名由 id_token 反查，不接受前端指定）：
- *   { token, id_token, action:'submitShift', date:'2026-09-01', off:false, start:'10:30', end:'15:30' }
- *   排休:   { ..., off:true }
+ * 送出排班（姓名由 id_token 反查，不接受前端指定。Q16）：
+ *   { token, id_token, action:'submitShift', date:'2026-09-01', bands:['lunch','early'] }
+ *   休み:   { ..., off:true }（セルには正式表記「休み」を書く）
  *   清除:   { ..., clear:true }
+ *   未知のバンドIDは bad_band で拒否（fail-closed）
  *
  * LINE 連結解除（員工本人）：
  *   { token, id_token, action:'unlinkLine' }

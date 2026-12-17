@@ -96,7 +96,8 @@
     if (!raw) return null;
     const t = String(raw).trim();
     if (!t) return null;
-    if (t.startsWith('排休')) return { off: true, text: '排休', raw: 'off' };
+    // Q30: 正式表記は「休み」。「排休」は後方互換として寛容に読む。
+    if (t.startsWith('休み') || t.startsWith('排休')) return { off: true, text: '休み', raw: 'off' };
     const times = t.match(/\d{1,2}:\d{2}/g);
     if (times && times.length >= 2) {
       const s = times[0], e = times[1];

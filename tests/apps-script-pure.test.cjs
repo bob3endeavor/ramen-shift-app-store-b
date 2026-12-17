@@ -55,7 +55,17 @@ function loadGas() {
     const ContentService = { createTextOutput: (s) => ({ setMimeType: () => s }), MimeType: { JSON: 'json' } };
     const Utilities = {
       getUuid: () => 'uuid',
-      formatDate: (d, tz, fmt) => String(d.getFullYear()),
+      // todayISO_/tomorrowISO_ は 'yyyy-MM-dd'、通知のログは 'yyyy-MM-dd HH:mm' しか
+      // 使わないので、その2トークン集合だけ honor すれば足りる（汎用フォーマッタは不要）。
+      formatDate: (d, tz, fmt) => {
+        const p2 = (n) => String(n).padStart(2, '0');
+        return fmt
+          .replace('yyyy', d.getFullYear())
+          .replace('MM', p2(d.getMonth() + 1))
+          .replace('dd', p2(d.getDate()))
+          .replace('HH', p2(d.getHours()))
+          .replace('mm', p2(d.getMinutes()));
+      },
       base64EncodeWebSafe: () => '',
       newBlob: () => ({ getBytes: () => [] }),
       computeHmacSha256Signature: () => [],
@@ -76,7 +86,7 @@ function loadGas() {
     'monthSheet_', 'createMonthSheet_', 'parseMonthSheetName_',
     'dayShiftList_', 'dayOverlapData_', 'monthMinutesByPerson_', 'confirmedMonthEntries_',
     // store-b Phase 3：API 契約（送出排班の入力解決・ブロック情報）
-    'shiftValueFromBody_', 'blockInfoFor_', 'handleSubmitShift_',
+    'shiftValueFromBody_', 'blockInfoFor_', 'handleSubmitShift_', 'handleBootstrap_',
     // 見出しの土日・祝日の色（データ行には付けない）まわり
     'taiwanHolidayRead_', 'holidayTableStatus_', 'refreshHeaderWeekendHolidayColors_',
     'refreshMonthHeader_', 'clearOldWeekendBg_', 'HEADER_BG',
@@ -623,7 +633,11 @@ function fakeMonthSheet(name, daysInMonth, people) {
 const STAFF_START_ROW_ = 3;   // Code.gs の STAFF_START_ROW と同じ値（直接は export していない）
 
 function fakeSpreadsheetWithSheet(sheet) {
-  return { getSheetByName: (nm) => (nm === sheet.getName() ? sheet : null), getSheets: () => [sheet] };
+  return {
+    getSheetByName: (nm) => (nm === sheet.getName() ? sheet : null),
+    getSheets: () => [sheet],
+    getSpreadsheetTimeZone: () => 'Asia/Taipei',
+  };
 }
 
 /* ------------------------------------------------------------
@@ -773,6 +787,7 @@ function fakeEmptySpreadsheet() {
   return {
     getSheetByName: (nm) => sheets[nm] || null,
     getSheets: () => Object.values(sheets),
+    getSpreadsheetTimeZone: () => 'Asia/Taipei',
     insertSheet(nm) {
       const sh = fakeChainSheet(nm);
       sheets[nm] = sh;
@@ -874,6 +889,42 @@ test('blockInfoFor_：ブロックの途中の日付でも同じ今期を指す'
   const info = g.blockInfoFor_('2027-01-05');
   eqDeep('ブロック0の途中でも今期はブロック0', info.current.index, 0);
   eqDeep('今期の初日は変わらずアンカー日', info.current.start, '2026-12-28');
+});
+
+/* ------------------------------------------------------------
+ * handleBootstrap_：員工頁の bootstrap 応答に shiftBands・block を同梱する
+ * （レビュー指摘：この同梱自体を確かめるテストが無かった）。
+ * dates/thisDates を付けないので employeeWeekData_ 側（名簿）には触れず、
+ * shiftBands・block だけを確かめる。
+ * ---------------------------------------------------------- */
+
+test('handleBootstrap_：員工には shiftBands とブロック情報（今期/次期）を同梱する', () => {
+  g.__setFakeSpreadsheet(fakeEmptySpreadsheet());
+  const result = JSON.parse(g.handleBootstrap_({ role: 'employee', name: '本人' }, {}));
+  eqDeep('ok:true', result.ok, true);
+  eqDeep('shiftBands は SHIFT_BANDS そのもの', result.shiftBands, g.SHIFT_BANDS);
+  eqDeep('block.current/next がある', [!!result.block.current, !!result.block.next], [true, true]);
+  eqDeep('block.current は14日ぶん', result.block.current.dates.length, 14);
+  eqDeep('block.next は今期の翌ブロック', result.block.next.index, result.block.current.index + 1);
+});
+
+test('handleBootstrap_：dates/thisDates を省略したら block の今期/次期で代替する', () => {
+  // レビュー指摘：block を配る目的は前端が BLOCK_ANCHOR を自前で持たずに
+  // 済むことだが、dates/thisDates を省略したら何も返らないのでは
+  // その目的を果たせない。省略時は block.next/current の日付で埋める。
+  g.__setFakeSpreadsheet(fakeEmptySpreadsheet());
+  const result = JSON.parse(g.handleBootstrap_({ role: 'employee', name: '本人' }, {}));
+  eqDeep('dates を省略しても week が付く', 'week' in result, true);
+  eqDeep('week は block.next と同じ14日ぶん', Object.keys(result.week.errors).length, 14);
+  eqDeep('thisDates を省略しても confirmed が付く', 'confirmed' in result, true);
+  eqDeep('confirmed は block.current と同じ14日ぶん', Object.keys(result.confirmed.errors).length, 14);
+});
+
+test('handleBootstrap_：未綁定・純管理員には shiftBands/block を付けない', () => {
+  g.__setFakeSpreadsheet(fakeEmptySpreadsheet());
+  const result = JSON.parse(g.handleBootstrap_({ role: 'admin' }, {}));
+  eqDeep('shiftBands は無い', 'shiftBands' in result, false);
+  eqDeep('block も無い', 'block' in result, false);
 });
 
 /* ------------------------------------------------------------
