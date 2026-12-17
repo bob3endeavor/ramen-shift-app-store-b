@@ -26,7 +26,7 @@
     roster: [],      // [{name, role}]  (= 同事名單，矩陣的行)
     weekErrors: {},  // "YYYY-MM-DD" -> error code
     month: null,     // {hours, days, offDays, month, note, availableMonths}
-    ranking: null,   // {rows, myRank, myExcludedReason, staffCount, totalHours, throughDay, note}（本月時數排名。正職・支援除外）
+    ranking: null,   // {rows, myRank, myExcludedReason, staffCount, totalHours, throughDay, note}（本月時數排名。名簿の全員が対象）
     monthChoice: null,   // 左のプルダウンで見ている月 'YYYY-MM'
     monthStale: null,    // 後端が月指定に未対応だったとき、頼んだ月
     weekChoice: 'next',  // 右のプルダウン。'next' かその週の月曜 'YYYY-MM-DD'
@@ -66,8 +66,6 @@
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
   // 金・土だけ 22:00 閉店、ほかの曜日は 21:30（店長の指定）。Friday=5 / Saturday=6。
-  // 変えるときは apps-script/AutoShift.gs の autoShiftDayMax_ も一緒に直すこと
-  // （套用の検証がこちらと食い違うと、画面で選べる時刻が後端で弾かれる）。
   function dayMax(d) { const w = d.getDay(); return (w === 5 || w === 6) ? '22:00' : '21:30'; }
   function toMin(str) { const [h, m] = str.split(':').map(Number); return h * 60 + m; }
   function toStr(min) { const h = Math.floor(min / 60), m = min % 60; return pad(h) + ':' + pad(m); }
@@ -1059,14 +1057,13 @@
   }
 
   /**
-   * 示範模式用の「本月時數排名」。DEMO_STAFF から正職・支援を除き、
+   * 示範模式用の「本月時數排名」。DEMO_STAFF の全員を対象に、
    * DEMO_MONTH_MINUTES を基準に姓名ごとに決まった値を作る（毎回同じ結果）。
    * DEMO_ME は必ず DEMO_MONTH_MINUTES そのもの —— 04 のデモ数字と一致させるため。
-   * 後端の isTipShareStaff_ と対象が食い違わないよう、フィルタ条件を合わせてある。
+   * 後端と同じく名簿に載っている全員が対象（除外は無い）。
    */
   function demoRanking() {
     const rows = DEMO_STAFF
-      .filter(function (s) { const role = String(s.role || ''); return !role.includes('正職') && !role.includes('支援'); })
       .map(function (s, i) {
         const minutes = (s.name === DEMO_ME.name)
           ? DEMO_MONTH_MINUTES
@@ -1095,7 +1092,7 @@
       throughDay: today.getDate(),
       totalHours: Math.round((totalMinutes / 60) * 10) / 10,
       myRank: myRank,
-      myExcludedReason: myRank === null ? 'fulltime_excluded' : null,
+      myExcludedReason: myRank === null ? 'staff_not_found_in_month_sheet' : null,
       staffCount: outRows.length,
       rows: outRows,
     };
@@ -1243,9 +1240,7 @@
     }).join('');
 
     if (r.myRank == null) {
-      noteEl.textContent = (r.myExcludedReason === 'staff_not_found_in_month_sheet')
-        ? '該月分頁找不到你的姓名'
-        : '你的職稱不列入小費分配，所以不在這個排名裡';
+      noteEl.textContent = '該月分頁找不到你的姓名';
     } else {
       noteEl.textContent = `你是 ${r.staffCount} 人中第 ${r.myRank} 名　全員合計 ${r.totalHours} 小時`;
     }

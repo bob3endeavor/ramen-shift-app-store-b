@@ -26,36 +26,6 @@ const DEMO_PATTERNS = {
   "林小美": ["排休\nday off","10:30\n15:30","10:30\n15:30","17:30\n21:30","11:30\n15:30","排休\nday off","排休\nday off"],
 };
 
-/**
- * 示範模式下の AI 自動排班「必要人數」（STEP1 の初期値と同じ営業時間）。
- * 星期は 1=一...6=六、7=日。示範模式では套用はできないが、草案生成は
- * DEMO_PATTERNS を希望として使って動かせるようにする。
- */
-const DEMO_AUTO_SHIFT_NEEDS = (function () {
-  function row(weekday, start, end, minCount, idealCount) {
-    return { weekday: weekday, start: start, end: end, minCount: minCount, idealCount: idealCount, seniorCount: 0, note: '' };
-  }
-  // apps-script/AutoShift.gs の AUTO_SHIFT_NEEDS_DEFAULT_ROWS と同じ内容
-  // （金・土は閉店22:00、土日は人数が多い）。片方だけ直すと示範模式の
-  // 草案が本番と違う結果になる。
-  const rows = [];
-  [1, 2, 3, 4].forEach(function (weekday) {
-    rows.push(row(weekday, '10:30', '15:30', 2, 3));
-    rows.push(row(weekday, '15:30', '17:30', 1, 2));
-    rows.push(row(weekday, '17:30', '21:30', 2, 3));
-  });
-  rows.push(row(5, '10:30', '15:30', 2, 3));
-  rows.push(row(5, '15:30', '17:30', 1, 2));
-  rows.push(row(5, '17:30', '22:00', 2, 3));   // 金曜は閉店だけ遅い
-  rows.push(row(6, '10:30', '15:30', 3, 4));
-  rows.push(row(6, '15:30', '17:30', 2, 3));
-  rows.push(row(6, '17:30', '22:00', 3, 4));
-  rows.push(row(7, '10:30', '15:30', 3, 4));
-  rows.push(row(7, '15:30', '17:30', 2, 3));
-  rows.push(row(7, '17:30', '21:30', 3, 4));   // 日曜は人数は週末・閉店は早い
-  return rows;
-})();
-
 /** 示範模式下「登入的人」是誰（對應 whoami 的回傳） */
 const DEMO_ME = { name: "李小華", role: "PT", email: "demo.staff@example.com" };
 

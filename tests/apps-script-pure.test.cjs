@@ -7,11 +7,11 @@ const path = require('node:path');
  * Apps Script 側（apps-script/*.gs）の「試算表を触らない関数」を node で確かめる。
  *
  * なぜ必要か：この層は SpreadsheetApp / LockService / PropertiesService に
- * 結合しているので丸ごとはテストできないが、**套用の関門**（日付・希望との
- * 突き合わせ・開早担当・紀錄の畳み込み）は純関数なのでここで確かめられる。
- * ここが素通りすると、希望の外・空白セル・別の年の分頁に書き込める。
+ * なぜ必要か：この層は SpreadsheetApp / LockService / PropertiesService に
+ * 結合しているので丸ごとはテストできないが、見出しの日付欄の解決・祝日表・
+ * 外部検証のブレーカーは純関数なのでここで確かめられる。
  *
- * 仕組み：Code.gs と AutoShift.gs を1つの関数スコープに読み込み、GAS の
+ * 仕組み：Code.gs を1つの関数スコープに読み込み、GAS の
  * グローバルはスタブにする。**.gs に新しい GAS グローバルを top-level で
  * 使い始めたら、下の stubs に足す**（落ちたらそれが原因）。
  * Apps Script エディタ側の selfTest() と同じケースを含む（あちらは
@@ -21,7 +21,6 @@ const ROOT = path.join(__dirname, '..');
 
 function loadGas() {
   const code = fs.readFileSync(path.join(ROOT, 'apps-script/Code.gs'), 'utf8');
-  const autoShift = fs.readFileSync(path.join(ROOT, 'apps-script/AutoShift.gs'), 'utf8');
 
   const stubs = `
     // 試算表とプロパティだけは「差し替えられるスタブ」にしてある。
@@ -61,10 +60,7 @@ function loadGas() {
   `;
   
   const exported = [
-    'autoShiftRealDate_', 'validateAutoShiftDates_', 'autoShiftEntryFitsWish_',
-    'validateAutoShiftOpeners_', 'autoShiftFreeText_', 'autoShiftFoldLogRow_',
     'parseShiftCell_', 'cellColorStatus_', 'round1_', 'isHHMM_', 'toMin_',
-    'validateAutoShiftApplyEntry_', 'autoShiftWishFor_', 'AUTO_SHIFT_NEEDS_DEFAULT_ROWS',
     // 見出しの土日・祝日の色（データ行には付けない）まわり
     'taiwanHolidayRead_', 'holidayTableStatus_', 'refreshHeaderWeekendHolidayColors_',
     'refreshMonthHeader_', 'clearOldWeekendBg_', 'HEADER_BG',
@@ -74,10 +70,7 @@ function loadGas() {
     'OLD_SUNDAY_BG_', 'OLD_SATURDAY_BG_',
     // 外部検証のブレーカー（UrlFetch の枠を外から削られないようにする）
     'verifyBreakerOpen_', 'noteVerifyFailure_', 'VERIFY_FAIL_LIMIT', 'VERIFY_TRIP_KEY',
-    // 日次の店舗合計時數（taipei-salesreport 連携）
-    'dailyMinutesTotal_', 'handleGetDailyHours_', 'checkDailyHoursKey_', 'dailyHoursApiKey_',
-    'dailyHoursDateInRange_',
-    // 公開の入口そのもの（鍵の関門・GET に経路が無いことを守るため）
+    // 公開の入口そのもの（未知の action を受けないことを守るため）
     'doPost', 'doGet',
     // 差し替え用のスタブ（上の stubs を参照）
     '__setFakeSpreadsheet', '__props',
@@ -86,7 +79,6 @@ function loadGas() {
   const factory = new Function(`
     ${stubs}
     ${code}
-    ${autoShift}
     return { ${exported.join(', ')} };
   `);
   
@@ -106,112 +98,6 @@ test('確定色が cellColorStatus_ に意図どおり判定される', () => {
   eqDeep('黄=confirmed', g.cellColorStatus_('#ffe599'), 'confirmed');
   eqDeep('緑=confirmed', g.cellColorStatus_('#b6d7a8'), 'confirmed');
   eqDeep('灰=off', g.cellColorStatus_('#d9d9d9'), 'off');
-});
-
-test('套用する日付の検証（実在・同じ週・最大7日・年）', () => {
-  eqDeep('2026-11-31 は実在しない', g.autoShiftRealDate_('2026-11-31'), null);
-  eqDeep('2026/11/30 は形が違う', g.autoShiftRealDate_('2026/11/30'), null);
-  eqDeep('2026-11-30 は実在する', !!g.autoShiftRealDate_('2026-11-30'), true);
-  const now2026 = new Date(2026, 10, 29);
-  eqDeep('同じ週は通る', g.validateAutoShiftDates_(['2026-11-09', '2026-11-15'], now2026).ok, true);
-  eqDeep('週をまたぐ', g.validateAutoShiftDates_(['2026-11-15', '2026-11-16'], now2026).error, 'dates_span_weeks');
-  eqDeep('8日', g.validateAutoShiftDates_(['2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13','2026-11-14','2026-11-15','2026-11-16'], now2026).error, 'too_many_dates');
-  eqDeep('別の年', g.validateAutoShiftDates_(['2027-11-09'], now2026).error, 'date_wrong_year');
-  eqDeep('年をまたぐ週', g.validateAutoShiftDates_(['2026-12-28', '2027-01-03'], now2026).ok, true);
-  eqDeep('空の assign は通る', g.validateAutoShiftDates_([], now2026).ok, true);
-});
-
-test('希望との突き合わせ（空白は埋めない・排休に勤務を入れない・範囲外に出ない）', () => {
-  const wishRange = g.parseShiftCell_('11:00\n17:00');
-  eqDeep('範囲内', g.autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, wishRange), true);
-  eqDeep('早すぎる出勤', g.autoShiftEntryFitsWish_({ off: false, start: '10:30', end: '15:00' }, wishRange), false);
-  eqDeep('遅すぎる退勤', g.autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '21:30' }, wishRange), false);
-  eqDeep('空白セルは触らない', g.autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, g.parseShiftCell_('')), false);
-  eqDeep('空白セルに排休も書かない', g.autoShiftEntryFitsWish_({ off: true }, g.parseShiftCell_('')), false);
-  eqDeep('排休の希望に勤務は入れない', g.autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, g.parseShiftCell_('排休\nday off')), false);
-  eqDeep('希望が通らず排休は許す', g.autoShiftEntryFitsWish_({ off: true }, wishRange), true);
-});
-
-test('開早担当は1日1人・朝イチの時段にかかっている人だけ', () => {
-  const openerNeeds = [
-    { weekday: 1, start: '10:30', end: '15:30', minCount: 2, idealCount: 2, seniorCount: 0 },
-    { weekday: 1, start: '15:30', end: '21:30', minCount: 2, idealCount: 2, seniorCount: 0 },
-  ];
-  eqDeep('朝にかかる人は可', g.validateAutoShiftOpeners_('2026-11-09', { A: { start: '14:00', end: '18:00', opener: true } }, openerNeeds).ok, true);
-  eqDeep('夕方だけは不可', g.validateAutoShiftOpeners_('2026-11-09', { A: { start: '15:30', end: '21:30', opener: true } }, openerNeeds).error, 'opener_not_in_morning');
-  eqDeep('2人は不可', g.validateAutoShiftOpeners_('2026-11-09', {
-    A: { start: '10:30', end: '15:30', opener: true },
-    B: { start: '10:30', end: '15:30', opener: true },
-  }, openerNeeds).error, 'too_many_openers');
-  eqDeep('担当なしは可', g.validateAutoShiftOpeners_('2026-11-09', { A: { start: '10:30', end: '15:30' } }, openerNeeds).ok, true);
-  // 同じ開始時刻の時段が2行あるとき、朝イチは「終了が早い方」（frontend と同じ）
-  const tieNeeds = [
-    { weekday: 1, start: '10:30', end: '15:30', minCount: 1, idealCount: 1, seniorCount: 0 },
-    { weekday: 1, start: '10:30', end: '11:30', minCount: 1, idealCount: 1, seniorCount: 0 },
-  ];
-  eqDeep('同じ開始時刻：朝イチは終了が早い行（10:30-11:30）',
-    g.validateAutoShiftOpeners_('2026-11-09', { A: { start: '14:00', end: '15:00', opener: true } }, tieNeeds).error,
-    'opener_not_in_morning');
-});
-
-test('設定の自由入力は先頭 = を受けない（数式になる）', () => {
-  eqDeep('先頭が = は受けない', g.autoShiftFreeText_('=1+1', 100), null);
-  eqDeep('普通の姓名', g.autoShiftFreeText_(' 王大明 ', 100), '王大明');
-});
-
-test('紀錄の畳み込み：どれが本人の希望か／取り消した套用を確定に数えない', () => {
-  function logRow(date, name, orig, applied, wish, status) {
-    return ['b1', '2026-11-29 10:00', date, name, orig, '#ffffff', applied, wish, status];
-  }
-  const live = g.autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '確定'));
-  eqDeep('生きている行の新內容', live['2026-11-09|王'].appliedText, '11:00\n15:00');
-  eqDeep('生きている行の希望', live['2026-11-09|王'].wishText, '11:00\n17:00');
-  const undone = g.autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '已復原'));
-  eqDeep('復原済みは確定に数えない', undone['2026-11-09|王'].appliedText, '');
-  eqDeep('復原済みは希望もセルから', undone['2026-11-09|王'].wishText, '');
-  const chain = g.autoShiftFoldLogRow_(
-    g.autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '確定')),
-    logRow('2026-11-09', '王', '11:00\n15:00', '12:00\n15:00', '11:00\n17:00', '已復原'));
-  eqDeep('連鎖：1回目の希望を引き継ぐ', chain['2026-11-09|王'].wishText, '11:00\n17:00');
-  eqDeep('連鎖：確定はセルから', chain['2026-11-09|王'].appliedText, '');
-  const pending = g.autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '套用中'));
-  eqDeep('套用中は確定に数えない', pending['2026-11-09|王'].appliedText, '');
-  eqDeep('套用中は pending', pending['2026-11-09|王'].pending, true);
-});
-
-test('套用の1セル検証（営業時間・時刻の形）', () => {
-  // 2026-11-13=金 / 11-14=土 / 11-09=月
-  eqDeep('金曜は22:00まで', !!g.validateAutoShiftApplyEntry_('2026-11-13', { start: '17:30', end: '22:00' }), true);
-  eqDeep('土曜は22:00まで', !!g.validateAutoShiftApplyEntry_('2026-11-14', { start: '17:30', end: '22:00' }), true);
-  eqDeep('木曜は21:30まで', g.validateAutoShiftApplyEntry_('2026-11-12', { start: '17:30', end: '22:00' }), null);
-  eqDeep('月曜は21:30まで', g.validateAutoShiftApplyEntry_('2026-11-09', { start: '17:30', end: '22:00' }), null);
-  eqDeep('日曜は21:30まで', g.validateAutoShiftApplyEntry_('2026-11-15', { start: '17:30', end: '22:00' }), null);
-  eqDeep('開店前は通さない', g.validateAutoShiftApplyEntry_('2026-11-09', { start: '09:00', end: '12:00' }), null);
-  eqDeep('終了<=開始は通さない', g.validateAutoShiftApplyEntry_('2026-11-09', { start: '12:00', end: '12:00' }), null);
-  eqDeep('タグは通さない', g.validateAutoShiftApplyEntry_('2026-11-09', { start: '10:30<img src=x>', end: '12:00' }), null);
-});
-
-test('初期の必要人數（金・土は閉店22:00、土日は人数が多い）', () => {
-  const rows = g.AUTO_SHIFT_NEEDS_DEFAULT_ROWS;
-  const byDay = (w) => rows.filter((r) => r[0] === w);
-  const closeOf = (w) => byDay(w)[byDay(w).length - 1][2];
-
-  eqDeep('7曜日ぶん × 3時段', rows.length, 21);
-  eqDeep('月〜木の閉店は21:30', [1, 2, 3, 4].map(closeOf), ['21:30', '21:30', '21:30', '21:30']);
-  eqDeep('金曜の閉店は22:00', closeOf(5), '22:00');
-  eqDeep('土曜の閉店は22:00', closeOf(6), '22:00');
-  eqDeep('日曜の閉店は21:30', closeOf(7), '21:30');
-
-  eqDeep('平日の朝は最低2・理想3', [byDay(1)[0][3], byDay(1)[0][4]], [2, 3]);
-  eqDeep('金曜の人数は平日と同じ', [byDay(5)[0][3], byDay(5)[0][4]], [2, 3]);
-  eqDeep('土曜の朝は最低3・理想4', [byDay(6)[0][3], byDay(6)[0][4]], [3, 4]);
-  eqDeep('日曜の朝も最低3・理想4（人数は週末）', [byDay(7)[0][3], byDay(7)[0][4]], [3, 4]);
-
-  // 開始時刻の昇順に並んでいること（朝イチの時段＝先頭という前提が崩れない）
-  [1, 5, 6, 7].forEach((w) => {
-    const starts = byDay(w).map((r) => r[1]);
-    eqDeep(`星期${w} は開始時刻の昇順`, starts, starts.slice().sort());
-  });
 });
 
 /* ============================================================
@@ -520,249 +406,4 @@ test('ブレーカーは Google と LINE で同じ鍵を共有する（UrlFetch 
   // 鍵が消えた（＝TTL 切れ）ら、また外へ出られる
   delete cache.store[g.VERIFY_TRIP_KEY];
   eqDeep('TTL が切れれば閉じる', g.verifyBreakerOpen_(cache), false);
-});
-
-
-/* ============================================================
- * 日次の店舗合計時數（POST action=getDailyHours）
- * ------------------------------------------------------------
- * 向こう（taipei-salesreport）の日報が、その日の営業額と並べて
- * 人件費の目安を出すために叩く。**氏名は返さない**ので、
- * 返り値に姓名が混ざっていないことも確かめる。
- * ========================================================== */
-
-/** 月の分頁 1 枚のふり。grid は 1 行目＝日付標題、3 行目から員工 */
-function fakeSheet(name, grid) {
-  function val(r, c) {
-    const row = grid[r - 1] || [];
-    return row[c - 1] === undefined ? '' : row[c - 1];
-  }
-  return {
-    getName: () => name,
-    getLastRow: () => grid.length,
-    // 「確保された列」ではなく「中身のある最終列」。空の分頁は 0。
-    getLastColumn: () => grid.reduce((max, r) => Math.max(max, r.length), 0),
-    getRange(row, col, numRows, numCols) {
-      const n = numRows === undefined ? 1 : numRows;
-      const m = numCols === undefined ? 1 : numCols;
-      // GAS は 0 行／0 列の範囲を例外にする。ここで素通りさせると、
-      // 空の分頁で落ちるのを見逃す（Codex のレビュー 2 件目）。
-      if (n < 1 || m < 1) throw new Error('The number of rows/columns in the range must be at least 1');
-      const block = [];
-      for (let r = row; r < row + n; r++) {
-        const line = [];
-        for (let c = col; c < col + m; c++) line.push(val(r, c));
-        block.push(line);
-      }
-      return {
-        getValues: () => block,
-        getDisplayValues: () => block.map((line) => line.map(String)),
-        getDisplayValue: () => String(block[0][0]),
-      };
-    },
-  };
-}
-
-/**
- * 12 月の分頁。日付欄の位置は 1 行目だけが決める（位置では決め打ちしない）ので、
- * わざと D 欄を 1 本空けてずらし、**7 日の標題だけ抜いてある**
- * （手で欄をいじった分頁のつもり。day_column_not_found の確認用）。
- */
-function fakeDecemberSheet() {
-  const SHIFTS = { 6: { '王大明': '11:00@15:00', '李小華': '排休@day off', '張三': '17:00@21:30' } };
-
-  const header = ['職稱', '姓名', 'Email', ''];
-  for (let day = 1; day <= 31; day++) header.push(day === 7 ? '' : day);
-
-  function staffRow(role, name, email) {
-    const row = [role, name, email, ''];
-    for (let day = 1; day <= 31; day++) {
-      const cell = (SHIFTS[day] || {})[name] || '';
-      row.push(cell.replace('@', '\n'));
-    }
-    return row;
-  }
-
-  return fakeSheet('12月排班班表', [
-    header,
-    ['', '', '', ''],
-    staffRow('PT', '王大明', 'w@example.com'),
-    staffRow('正職', '李小華', ''),
-    staffRow('PT', '張三', ''),
-  ]);
-}
-
-const december = fakeDecemberSheet();
-// 名前だけ手で作った分頁（1 行目すら無い）。getLastColumn() が 0 を返す。
-const emptyNovember = fakeSheet('11月排班班表', []);
-const sheetsByName = {};
-sheetsByName[december.getName()] = december;
-sheetsByName[emptyNovember.getName()] = emptyNovember;
-g.__setFakeSpreadsheet({
-  getSheetByName: (n) => (n in sheetsByName ? sheetsByName[n] : null),
-  getSheets: () => [december, emptyNovember],
-});
-
-// 「今日」は固定して渡す。実行した日によって結果が変わるテストにしないため
-// （聞ける範囲の判定が今日を見る）。
-const NOW = new Date(2026, 11, 10);   // 2026-12-10
-
-function dailyHours(date) {
-  return JSON.parse(g.handleGetDailyHours_({ action: 'getDailyHours', date: date }, NOW));
-}
-
-test('日付欄 1 本から分数と人数を数える（排休・空白・時刻でない字は 0）', () => {
-  const cells = ['11:00\n15:00', '排休\nday off', '', '17:00\n21:30', 'これは時刻ではない'];
-  eqDeep('合計分数', g.dailyMinutesTotal_(cells).minutes, 240 + 270);
-  eqDeep('人数は時間が入っている人だけ', g.dailyMinutesTotal_(cells).peopleCount, 2);
-  eqDeep('誰も入っていない日は 0 分', g.dailyMinutesTotal_(['', '排休']).minutes, 0);
-  eqDeep('誰も入っていない日は 0 人', g.dailyMinutesTotal_(['', '排休']).peopleCount, 0);
-  eqDeep('空配列でも落ちない', g.dailyMinutesTotal_([]), { minutes: 0, peopleCount: 0 });
-});
-
-test('getDailyHours は店舗合計の分数と人数だけを返す（氏名は返さない）', () => {
-  const res = dailyHours('2026-12-06');
-  eqDeep('ok', res.ok, true);
-  eqDeep('聞かれた日をそのまま返す', res.date, '2026-12-06');
-  eqDeep('合計分数（王 240 + 張 270、李は排休で 0）', res.minutes, 510);
-  eqDeep('人数は 2（排休は数えない）', res.peopleCount, 2);
-  // 「王大明が入っていない」だけでは、別の人の姓名・職稱・時段が増えても通る。
-  // 返り値のキーそのものを固定して、増えたら落ちるようにする。
-  eqDeep('返すのはこの 4 つだけ（姓名・時段・職稱は返さない）',
-    Object.keys(res).sort(), ['date', 'minutes', 'ok', 'peopleCount']);
-});
-
-test('誰も入っていない日も 0 を返す（空の日と「欄が無い」を混ぜない）', () => {
-  const res = dailyHours('2026-12-09');
-  eqDeep('ok', res.ok, true);
-  eqDeep('0 分', res.minutes, 0);
-  eqDeep('0 人', res.peopleCount, 0);
-  eqDeep('note は付かない（欄はある）', 'note' in res, false);
-});
-
-test('日付欄・分頁が無いのは異常ではない（ok:true + note で返す）', () => {
-  // 1 行目に「7」が無い分頁（手で欄をいじった状態）
-  const noCol = dailyHours('2026-12-07');
-  eqDeep('ok のまま', noCol.ok, true);
-  eqDeep('理由を note で言う', noCol.note, 'day_column_not_found');
-  eqDeep('分数は 0', noCol.minutes, 0);
-  eqDeep('人数は 0', noCol.peopleCount, 0);
-
-  // 10 月の分頁はそもそも無い（過去の月を消した、まだ建てていない等）
-  const noSheet = dailyHours('2026-10-06');
-  eqDeep('ok のまま', noSheet.ok, true);
-  eqDeep('理由を note で言う', noSheet.note, 'month_sheet_not_found');
-  eqDeep('分数は 0', noSheet.minutes, 0);
-
-  // 11 月の分頁は名前だけあって中身が空（getLastColumn() が 0）。
-  // ここを見落とすと headerRow_ が例外を投げ、doPost の catch が
-  // 生の例外文字列を ok:false で返す（約束した note にならない）。
-  const empty = dailyHours('2026-11-06');
-  eqDeep('ok のまま', empty.ok, true);
-  eqDeep('理由を note で言う', empty.note, 'month_sheet_empty');
-  eqDeep('分数は 0', empty.minutes, 0);
-});
-
-test('古すぎる・先すぎる日は断る（別の年の分頁の数字を返さないため）', () => {
-  // monthSheet_ は年を見ないので、2025-12-06 は 2026 年の 12 月の分頁に当たる。
-  // ここが素通りすると、別の年の数字を ok:true で返す。
-  eqDeep('去年の同じ月', dailyHours('2025-12-06').error, 'date_out_of_range');
-  eqDeep('去年の同じ月の数字は返さない', 'minutes' in dailyHours('2025-12-06'), false);
-  eqDeep('92 日前は聞ける', dailyHours('2026-09-09').ok, true);
-  eqDeep('93 日前は断る', dailyHours('2026-09-08').error, 'date_out_of_range');
-  eqDeep('31 日後は聞ける', dailyHours('2027-01-10').ok, true);
-  eqDeep('32 日後は断る', dailyHours('2027-01-11').error, 'date_out_of_range');
-});
-
-test('実在しない日・形の違う日は error で返す（0 と混ぜない）', () => {
-  eqDeep('2026-02-31', dailyHours('2026-02-31').error, 'bad_date');
-  eqDeep('2026/12/06', dailyHours('2026/12/06').error, 'bad_date');
-  eqDeep('空', dailyHours('').error, 'bad_date');
-  eqDeep('date ごと無い', JSON.parse(g.handleGetDailyHours_({})).error, 'bad_date');
-});
-
-/**
- * ここまでは handleGetDailyHours_ / checkDailyHoursKey_ を直に呼んでいる。
- * それだけだと **doPost の鍵チェックを消してもテストが全部通る**ので、
- * 公開の入口（doPost / doGet）そのものを通して関門を守る。
- * 日付は「今日」を使う（doPost は now を渡せないため）。分頁が無い月なら
- * note が付くだけで、関門を越えたかどうかは ok / error で分かる。
- */
-const REAL_KEY = 'k3y-from-salesreport';
-function postDailyHours(body, parameter) {
-  return JSON.parse(g.doPost({
-    parameter: parameter || {},
-    postData: { contents: JSON.stringify(body) },
-  }));
-}
-function todayISO() {
-  const d = new Date();
-  const p2 = (n) => (n < 10 ? '0' + n : '' + n);
-  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
-}
-
-test('doPost：正しい鍵だけが集計まで届く（鍵は本文の key だけ）', () => {
-  g.__props.DAILY_HOURS_API_KEY = REAL_KEY;
-  try {
-    const ok = postDailyHours({ action: 'getDailyHours', date: todayISO(), key: REAL_KEY });
-    eqDeep('正しい鍵なら通る', ok.ok, true);
-    eqDeep('分数は数字で返る', typeof ok.minutes, 'number');
-    eqDeep('人数も数字で返る', typeof ok.peopleCount, 'number');
-    eqDeep('姓名の欄は増えない',
-      Object.keys(ok).filter((k) => ['ok', 'date', 'minutes', 'peopleCount', 'note'].indexOf(k) === -1), []);
-
-    const wrong = postDailyHours({ action: 'getDailyHours', date: todayISO(), key: REAL_KEY + 'x' });
-    eqDeep('違う鍵は拒否', wrong.error, 'unauthorized');
-    eqDeep('違う鍵には数字を返さない', 'minutes' in wrong, false);
-
-    const none = postDailyHours({ action: 'getDailyHours', date: todayISO() });
-    eqDeep('鍵なしは拒否', none.error, 'unauthorized');
-
-    // クエリ文字列の鍵は受けない（網址はリクエスト紀錄に残るため）
-    const viaQuery = postDailyHours(
-      { action: 'getDailyHours', date: todayISO() }, { key: REAL_KEY });
-    eqDeep('クエリ文字列の鍵では通らない', viaQuery.error, 'unauthorized');
-
-    // 鍵は通ったが日付が壊れている＝関門の先（ハンドラ）まで届いている証拠
-    const badDate = postDailyHours({ action: 'getDailyHours', date: '2026/12/06', key: REAL_KEY });
-    eqDeep('鍵が合えばハンドラまで届く', badDate.error, 'bad_date');
-
-    // 鍵が未設定なら、正しい鍵を知っていても通らない（fail-closed）
-    delete g.__props.DAILY_HOURS_API_KEY;
-    const unset = postDailyHours({ action: 'getDailyHours', date: todayISO(), key: REAL_KEY });
-    eqDeep('鍵が未設定なら一律拒否', unset.error, 'unauthorized');
-  } finally {
-    delete g.__props.DAILY_HOURS_API_KEY;
-  }
-});
-
-test('doGet には getDailyHours の経路が無い（GET は鍵が網址に出る）', () => {
-  g.__props.DAILY_HOURS_API_KEY = REAL_KEY;
-  try {
-    const res = JSON.parse(g.doGet({
-      parameter: { action: 'getDailyHours', date: todayISO(), key: REAL_KEY },
-    }));
-    eqDeep('GET では通らない', res.ok, false);
-    eqDeep('GET では数字を返さない', 'minutes' in res, false);
-  } finally {
-    delete g.__props.DAILY_HOURS_API_KEY;
-  }
-});
-
-test('鍵は未設定なら一律拒否（この 1 本は ID Token を見ない）', () => {
-  delete g.__props.DAILY_HOURS_API_KEY;
-  eqDeep('未設定なら何を出しても通さない', g.checkDailyHoursKey_('whatever'), false);
-  eqDeep('未設定で空を出しても通さない', g.checkDailyHoursKey_(''), false);
-
-  g.__props.DAILY_HOURS_API_KEY = 'PASTE_DAILY_HOURS_API_KEY_IN_SCRIPT_PROPERTIES';
-  eqDeep('PASTE_ の佔位字串は未設定とみなす',
-    g.checkDailyHoursKey_('PASTE_DAILY_HOURS_API_KEY_IN_SCRIPT_PROPERTIES'), false);
-
-  g.__props.DAILY_HOURS_API_KEY = REAL_KEY;
-  eqDeep('正しい鍵は通る', g.checkDailyHoursKey_(REAL_KEY), true);
-  eqDeep('前後の空白は吸収する', g.checkDailyHoursKey_(' ' + REAL_KEY + ' '), true);
-  eqDeep('違う鍵は拒否', g.checkDailyHoursKey_(REAL_KEY + '-x'), false);
-  eqDeep('空は拒否', g.checkDailyHoursKey_(''), false);
-  eqDeep('null は拒否', g.checkDailyHoursKey_(null), false);
-  delete g.__props.DAILY_HOURS_API_KEY;
 });

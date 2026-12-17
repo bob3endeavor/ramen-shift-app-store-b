@@ -86,13 +86,6 @@ function setupProperties() {
     //    具体例は載せない（例として書いた文字列は真っ先に試されるため）。
     // 未設定なら綁定そのものを拒否する（誰でも姓名を名乗れる状態に戻さないため）。
     JOIN_CODE: 'PASTE_JOIN_CODE_IN_SCRIPT_PROPERTIES',
-
-    // ⚠ 日報連携（taipei-salesreport → action=getDailyHours）の鍵。
-    // これも repo には書かない。「專案設定 > 指令碼屬性」で
-    // DAILY_HOURS_API_KEY を追加し、向こうの同名の Secret と同じ値を入れる。
-    // 値は長い乱数にすること（この 1 本は ID Token を見ないので、鍵だけが門）。
-    // 未設定なら getDailyHours は一律 unauthorized（fail-closed）。
-    DAILY_HOURS_API_KEY: 'PASTE_DAILY_HOURS_API_KEY_IN_SCRIPT_PROPERTIES',
   };
 
   // PASTE_ 開頭的預留值不寫入，避免覆蓋掉已經設好的實際值
@@ -275,7 +268,7 @@ function monthDayColumnMap_(headerRow, daysInMonth) {
   const duplicated = [];
   for (let i = 0; i < headerRow.length; i++) {
     const day = Number(headerRow[i]);
-    // 日付に読めない標題（跨月の鏡像欄「12/1」・空欄・日付オブジェクト）は欄にしない
+    // 日付に読めない標題（空欄・日付オブジェクト・手書きの文字）は欄にしない
     if (!Number.isInteger(day) || day < 1 || day > daysInMonth) continue;
     if (cols[day]) {
       if (duplicated.indexOf(day) === -1) duplicated.push(day);
@@ -478,8 +471,6 @@ function monthSheetsNewestFirst_() {
 
 const DOW_ZH_GS = ['日', '一', '二', '三', '四', '五', '六'];
 
-// 分頁の色（当月の日付欄ぶん）。跨月の鏡像欄（ensureMonthSheetOverflow_）の
-// 見出しも、同じ WEEKEND_HEADER_BG / HEADER_BG を使う（鏡像だけの特別な色は無い）。
 const HEADER_BG = '#f0ece1';     // 1〜2 列目（見出しと星期）
 
 // 見出し（1・2 行目＝日付と星期）だけの土日・祝日の色（店長の指定）。
@@ -807,16 +798,9 @@ function setupNewSpreadsheet() {
   if (blank && ss.getSheets().length > 1 && !blank.getRange(1, 1).getValue()) {
     ss.deleteSheet(blank);
   }
-
-  // 本月が週の途中で終わるなら、本月の分頁に翌月ぶんの欄を足す
-  const overflow = applyMonthSheetOverflow_([
-    { year: now.getFullYear(), month: now.getMonth() + 1 },
-  ]);
-
   const lines = [created.length
     ? '已建立分頁：' + created.join('、')
     : '分頁都已存在，沒有新增任何東西。'];
-  if (overflow.length) lines.push('跨月的欄位：' + overflow.join(' / '));
 
   const msg = lines.join('\n');
   Logger.log(msg);
@@ -905,14 +889,7 @@ function addNextMonthSheet() {
   const now = new Date();
   const d = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const name = createMonthSheet_(ss_(), d.getFullYear(), d.getMonth() + 1);
-
-  // 翌月の分頁ができたので、本月の分頁に跨月の欄を足せるようになった
-  const overflow = applyMonthSheetOverflow_([
-    { year: now.getFullYear(), month: now.getMonth() + 1 },
-  ]);
-
   const lines = [name ? '已建立分頁：' + name : '分頁已存在，未變更。'];
-  if (overflow.length) lines.push('跨月的欄位：' + overflow.join(' / '));
 
   const msg = lines.join('\n');
   Logger.log(msg);
@@ -968,191 +945,15 @@ function ensureUpcomingMonthSheets() {
     }
     months.push({ year: year, month: month });
   });
-
-  // 跨月の欄は「翌月の分頁が在る」ことが前提なので、分頁を作り終えてから。
-  const overflow = applyMonthSheetOverflow_(months);
-
   const lines = [created.length
     ? '已建立分頁：' + created.join('、')
     : '分頁都已存在，未變更。'];
-  if (overflow.length) lines.push('跨月的欄位：' + overflow.join(' / '));
   if (problems.length) lines.push('標題列有問題！' + problems.join(' / '));
 
   const msg = lines.join('\n');
   Logger.log(msg);
   if (created.length) notifyMonthSheetCreated_(created);
   return msg;
-}
-
-/**
- * 指定した月の分頁に跨月の欄を足す。足した分の説明（ログ用）を返す。
- * [{year, month}, ...] を渡す。
- */
-function applyMonthSheetOverflow_(months) {
-  const out = [];
-  months.forEach(function (m) {
-    const sheet = monthSheet_(m.year, m.month);
-    if (!sheet) return;
-    const labels = ensureMonthSheetOverflow_(sheet, m.year, m.month);
-    if (labels.length) out.push(sheet.getName() + ' ← ' + labels.join('、'));
-  });
-  return out;
-}
-
-/* ------------------------------------------------------------
- * 跨月の欄（月末が週の途中で終わる月の、翌月ぶんの写し）
- * ---------------------------------------------------------- */
-
-const MIRROR_PROTECT_DESC = '跨月的欄位（下個月分頁的鏡像）';
-const MIRROR_FONT = '#666666';   // 鏡像のデータ行の文字色（こちらは背景を付けない）
-
-// 見出し（1〜2 行目）は普通の日と同じ見た目にする（「ここから来月ぶん」の
-// 印は付けない・店長の指定）。土日・祝日だけ WEEKEND_HEADER_BG、他は
-// HEADER_BG。データ行（3 行目から下）は無色のまま
-// （休日の色を続けるとどこまでが鏡像か分からなくなるため）。
-
-/**
- * 月末が週の途中で終わる分頁に、翌月の「日曜まで」の欄を足す。
- *
- * この店の一週間は月〜日。10/31 が土曜だと、その週（10/26〜11/1）の
- * 最後の 11/1 だけが 11月の分頁に飛んでしまい、店長が 10月の分頁を見ても
- * 週が閉じない。そこで 10月の分頁の末尾に 11/1 の欄を足す。
- *
- * **中身は数式で 11月の分頁を写すだけ**（書き込み先は従来どおり 11月の
- * 分頁ひとつ）。値を二か所に書くとズレるし、アプリの読み書きを足さずに
- * 済ませたいので、鏡像にした。
- *
- * ヘッダーは数字ではなく「11/1」という**文字列**にするのが要点：
- *   ・dayColumn_ は Number(ヘッダー) === 日 で探すので、この欄は
- *     locateDate_ から絶対に引っかからない（書き込み先が増えない）
- *   ・monthHoursData_ も Number(ヘッダー) が日付でない欄を飛ばすので、
- *     11/1 の時間が 10月の工時に混ざらない
- * もしここを数字の 1 にすると、10/1 が二重計上されるうえ 11/1 の時間まで
- * 10月に乗る。絶対に数字にしないこと。
- *
- * 毎週実行される前提の冪等な処理。人員が増えていれば数式を伸ばし、
- * 誰かが上書きしてしまった欄も元の鏡像に戻す。
- *
- * @return 足した日付ラベルの配列（何もしなかったときは []）
- */
-function ensureMonthSheetOverflow_(sheet, year, month) {
-  if (!sheet) return [];
-
-  // 12月は翌年の分頁（＝別の試算表）が要るので対象外。monthSheet_ は年を
-  // 見ずに「1月排班班表」を探すため、ここで止めないと**今年の 1月**の
-  // 分頁を写してしまう（11 か月前の班表が 12月の末尾に出る）。
-  if (month === 12) {
-    Logger.log('跨月的欄位：12月はスキップ（翌年の分頁は別の試算表）');
-    return [];
-  }
-
-  const daysInMonth = new Date(year, month, 0).getDate();
-  const lastDow = new Date(year, month - 1, daysInMonth).getDay();
-  if (lastDow === 0) return [];        // 日曜で終わる月は、そこで週が閉じている
-
-  const next = monthSheet_(year, month + 1);
-  if (!next) return [];                // 翌月の分頁がまだ無い。次の週にまた来る
-
-  const roster = getRoster_(sheet);
-  if (!roster.length) return [];
-
-  const nextRows = {};
-  getRoster_(next).forEach(function (p) { nextRows[p.name] = p.row; });
-
-  // 月末の翌日から日曜まで（月末が土曜なら 1 日、月曜なら 6 日）
-  const overflowDays = 7 - lastDow;
-
-  // 鏡像欄は「最後の日の欄のすぐ右」。EMAIL_COL + daysInMonth + 1 と決め打ち
-  // すると、欄が 1 本挿されている分頁では**最後の日のデータの上に**数式を
-  // 書いてしまう。1 行目がおかしい分頁には足さない（直すのは人の仕事）。
-  const dayMap = sheetDayColumnMap_(sheet, daysInMonth);
-  if (dayMap.problems.length) {
-    Logger.log('跨月的欄位：' + sheet.getName() + ' の 1 行目がおかしいので足さない（'
-      + dayMap.problems.join(' / ') + '）');
-    return [];
-  }
-  const firstCol = dayMap.cols[daysInMonth] + 1;
-  const nextName = String(next.getName()).replace(/'/g, "''");
-
-  const ovStart = new Date(year, month, 1);
-  const ovEnd = new Date(year, month, overflowDays + 1);
-  const holidaySet = taiwanHolidaySet_(ovStart, ovEnd);
-  const makeupSet = taiwanMakeupWorkdaySet_(ovStart, ovEnd);
-
-  const labels = [];
-  const dows = [];
-  const isWeekendOrHoliday = [];
-  for (let i = 0; i < overflowDays; i++) {
-    const d = new Date(year, month, i + 1);     // month は 1 始まりなので翌月の 1 日から
-    labels.push((d.getMonth() + 1) + '/' + d.getDate());
-    dows.push(DOW_ZH_GS[d.getDay()]);
-    isWeekendOrHoliday.push(twHeaderIsRed_(d, holidaySet, makeupSet));
-  }
-
-  // --- ヘッダー（1 行目＝日付ラベル、2 行目＝星期）---
-  // 普通の日と同じ見た目にする（「ここから来月ぶん」の印は付けない）。
-  // 土日・祝日は WEEKEND_HEADER_BG・黒字、他は HEADER_BG。
-  // 毎週走る冪等な処理なので、以前の版が隣の欄から複製してきた書式
-  // （文字色や罫線）が残らないよう、毎回明示的に置き直す。
-  for (let i = 0; i < overflowDays; i++) {
-    sheet.getRange(1, firstCol + i, 2, 1)
-      .setBackground(isWeekendOrHoliday[i] ? WEEKEND_HEADER_BG : HEADER_BG)
-      .setFontColor(isWeekendOrHoliday[i] ? WEEKEND_HEADER_FONT : null)
-      .setFontWeight('bold')
-      .setHorizontalAlignment('center');
-  }
-
-  // 「11/1」は放っておくと試算表が**日付として解釈**してしまい、
-  // ロケール次第で「2026/11/01」や「11月1日」に化けて 62px の欄に収まらない。
-  // 先に数値書式を「純文字」(@) にしてから、文字列のまま置く。
-  const labelRange = sheet.getRange(1, firstCol, 1, overflowDays);
-  labelRange.setNumberFormat('@');
-  labelRange.setValues([labels]);
-  sheet.getRange(2, firstCol, 1, overflowDays).setValues([dows]);
-
-  // --- 本体：翌月の分頁の「同じ人・同じ日」を指す数式 ---
-  // 行は名前で引き直す。月の途中で人を増やすと行がずれるので、
-  // 同じ行番号を当てにすると他人の班別を表示してしまう。
-  const formulas = roster.map(function (person) {
-    return labels.map(function (label, i) {
-      const col = dayColumn_(next, i + 1);
-      const row = nextRows[person.name];
-      if (col === -1 || !row) return '';
-      const ref = "'" + nextName + "'!" + next.getRange(row, col).getA1Notation();
-      return '=IF(' + ref + '="","",' + ref + ')';
-    });
-  });
-  sheet.getRange(STAFF_START_ROW, firstCol, roster.length, overflowDays)
-    .setFormulas(formulas);
-
-  // --- 見た目（見出しの 1〜2 行目は上で塗ったので、ここでは触らない）---
-  const lastRow = STAFF_START_ROW + roster.length - 1;
-  sheet.getRange(STAFF_START_ROW, firstCol, roster.length, overflowDays)
-    .setFontColor(MIRROR_FONT)
-    .setHorizontalAlignment('center')
-    .setWrap(true)
-    // データ行は無色。以前は休日の色（桃・水色）を塗っていたので、
-    // null を毎回出して消しておかないと古い色が残ったままになる。
-    .setBackground(null);
-  for (let c = firstCol; c < firstCol + overflowDays; c++) sheet.setColumnWidth(c, 62);
-
-  sheet.getRange(1, firstCol, 1, overflowDays)
-    .setNote('這一欄是「' + next.getName() + '」的鏡像（跨月的那一週）。\n' +
-      '要改請到那個分頁改，這裡填的東西會在下次自動整理時被蓋掉。');
-
-  // --- 警告だけの保護（編集は止めないが「写しだぞ」と気づける）---
-  // 毎週付け直すので、前回ぶんは消してから 1 つだけ作る。
-  sheet.getProtections(SpreadsheetApp.ProtectionType.RANGE).forEach(function (pr) {
-    if (pr.getDescription() === MIRROR_PROTECT_DESC) pr.remove();
-  });
-  sheet.getRange(1, firstCol, lastRow, overflowDays).protect()
-    .setDescription(MIRROR_PROTECT_DESC)
-    .setWarningOnly(true);
-
-  // 第 1 列が伸びたので、dayColumn_ のヘッダー快取を捨てる
-  delete __headerCache[sheet.getName()];
-
-  return labels;
 }
 
 /**
@@ -1566,32 +1367,6 @@ function checkSharedToken_(provided) {
   const expected = getToken_();
   if (!expected) return true;
   return provided === expected;
-}
-
-/**
- * taipei-salesreport（日報）が `action=getDailyHours` を叩くときの鍵。
- * プロパティ名は向こうの Secret 名と**同一**にしてある
- * （REPORT_SUMMARY_API_KEY と同じ流儀。取り違えを防ぐため）。
- */
-function dailyHoursApiKey_() { return (props_().getProperty('DAILY_HOURS_API_KEY') || '').trim(); }
-
-/**
- * 日報連携の鍵の照合。
- *
- * API_TOKEN（checkSharedToken_）とは逆に、**未設定なら通さない**。
- * この 1 本だけは ID Token を見ないので、設定を忘れた瞬間に
- * 「誰でも店舗の時數を引ける」状態になるため fail-closed にしてある。
- *
- * 間違いを数えて締め出すことは**しない**。Apps Script は来訪元の IP が
- * 読めないので、数えると「外から連打されると正規の呼び出しも止まる」
- * 止め方しかできない。代わりに鍵を長い乱数にすること（setupProperties 参照）。
- */
-function checkDailyHoursKey_(provided) {
-  const expected = dailyHoursApiKey_();
-  if (!isSet_(expected)) return false;
-  const given = String(provided == null ? '' : provided).trim();
-  if (!given) return false;
-  return given === expected;
 }
 
 /* ============================================================
@@ -3346,7 +3121,6 @@ function doGet(e) {
     if (action === 'getAdminRoster') return handleGetAdminRoster_(who);
     if (action === 'getReminderConfig') return handleGetReminderConfig_(who);
     if (action === 'startLineLink') return handleStartLineLink_(who, p);
-    if (action === 'getAutoShiftConfig') return handleGetAutoShiftConfig_(who);
 
     return jsonOut_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -3739,7 +3513,7 @@ function monthMinutesByPerson_(sheet, throughDay) {
 
 /**
  * 薪資模擬の「確定実績」。本人の1行だけを読み、背景色が確定（黄・緑）かつ
- * 時刻2つが読める列だけを拾う（排休・未確定・跨月ミラー列は除外）。
+ * 時刻2つが読める列だけを拾う（排休・未確定は除外）。
  * monthMinutesByPerson_ と違い全員ぶんではなく1人・1回の読み取りに絞る
  * （getDisplayValues/getBackgrounds を1行だけ呼ぶ。§5 のコスト方針）。
  * 名簿に本人がいなければ null（0件確定の月と区別するため）。
@@ -3807,17 +3581,6 @@ function monthHoursData_(who, p) {
 }
 
 /**
- * チップは排班時數の比率で分けているので、職稱に「正職」「支援」を
- * **含まない**人を対象とする（「PT と書いてある人」ではなく）。組長や
- * 職稱空欄の人を取りこぼさないため。正職・支援の表記を変えたら対象が
- * 変わる点に注意（支援も店長の指示でチップ対象外）。
- */
-function isTipShareStaff_(role) {
-  const r = String(role || '');
-  return !r.includes('正職') && !r.includes('支援');
-}
-
-/**
  * [{name, role, minutes, days}] を受けて rank を振る。
  * minutes の降順、同じなら姓名順。同数は同順位、次は人数ぶん飛ばす（1,2,2,4）。
  */
@@ -3848,17 +3611,7 @@ function rankingPublicRow_(r, isMe) {
 }
 
 /**
- * myRank が null になった理由。rows に出ない理由が「正職だから対象外」なのか
- * 「名簿にそもそもいない（該月分頁に名前がない）」なのかで前端の文面が変わる
- * ので区別する。allRows はフィルタ前（isTipShareStaff_ を通す前）の全員ぶん。
- */
-function rankingExclusionReason_(allRows, who) {
-  const meRow = allRows.find(function (r) { return r.name === who.name; });
-  return meRow ? 'fulltime_excluded' : 'staff_not_found_in_month_sheet';
-}
-
-/**
- * 本月時數排名（チップ分配の検証用）。正職・支援を除いた全員が対象。
+ * 本月時數排名。名簿に載っている全員が対象。
  * monthMinutesByPerson_ を monthHoursData_ と共有しているので、
  * 自分の行の時數は「04 累計已上」の数字と必ず一致する。
  */
@@ -3883,8 +3636,7 @@ function monthRankingData_(who, p) {
     return out;
   }
 
-  const allRows = monthMinutesByPerson_(sheet, win.today);
-  const minutesRows = allRows.filter(function (r) { return isTipShareStaff_(r.role); });
+  const minutesRows = monthMinutesByPerson_(sheet, win.today);
   const ranked = rankRows_(minutesRows);
 
   let totalMinutes = 0;
@@ -3896,10 +3648,6 @@ function monthRankingData_(who, p) {
   });
   out.staffCount = out.rows.length;
   out.totalHours = round1_(totalMinutes / 60);
-
-  if (out.myRank === null) {
-    out.myExcludedReason = rankingExclusionReason_(allRows, who);
-  }
 
   return out;
 }
@@ -3937,101 +3685,6 @@ function weekSubtotal_(who, dates) {
   };
 }
 
-/* ------------------------------------------------------------
- * 日次の店舗合計時數（taipei-salesreport 連携）
- * ------------------------------------------------------------
- * 向こうの日報が「その日の営業額」と並べて人件費の目安を出すために、
- * **店舗合計の分数と人数だけ**を返す。氏名は返さない（§「哪些值是公開的」）。
- *
- * 数え方は monthMinutesByPerson_ の日次版 —— セルの背景色は見ず、
- * 読める時刻 2 つをそのまま足す（排休・空白・時刻でない字は 0）。
- * つまり「確定した実績」ではなく**班表に入っている予定**の合計で、
- * 員工頁の「本月累計時數」と同じ性質の数字になる。
- * ---------------------------------------------------------- */
-
-/**
- * 聞ける範囲（今日から見て過去 92 日・未来 31 日）。
- *
- * **monthSheet_ は年を見ない。**『12月排班班表』という名前だけで分頁を引くので、
- * 去年の 12 月を聞かれても今年の 12 月の分頁に当たり、別の年の数字を
- * ok:true で返してしまう（AutoShift の date_wrong_year と同じ穴）。
- * 日報が欲しいのは「その日・直近の月」なので、同じ月名が一周して戻ってくる
- * 12 か月よりずっと手前で切る。範囲内なら、その月名の分頁は必ず最新の
- * 1 つ＝聞かれた年のものになる。
- */
-const DAILY_HOURS_MAX_PAST_DAYS = 92;
-const DAILY_HOURS_MAX_FUTURE_DAYS = 31;
-
-/** 聞かれた日が上の範囲に入っているか（時刻は見ない。日付だけで数える） */
-function dailyHoursDateInRange_(d, now) {
-  const asked = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((asked - today) / 86400000);
-  return days <= DAILY_HOURS_MAX_FUTURE_DAYS && days >= -DAILY_HOURS_MAX_PAST_DAYS;
-}
-
-/**
- * 日付欄 1 本ぶんの表示文字列（員工の行だけ）から分数と人数を数える。
- * 試算表を触らないので tests/apps-script-pure.test.cjs で確かめられる。
- */
-function dailyMinutesTotal_(cellTexts) {
-  let minutes = 0, peopleCount = 0;
-  for (let i = 0; i < cellTexts.length; i++) {
-    const shift = parseShiftCell_(cellTexts[i]);
-    if (!shift || shift.off) continue;
-    const mins = shiftMinutes_(shift);
-    if (mins > 0) { minutes += mins; peopleCount++; }
-  }
-  return { minutes: minutes, peopleCount: peopleCount };
-}
-
-/**
- * action=getDailyHours の中身。呼び出し元はサーバー（人ではない）なので
- * 身分は見ず、鍵だけで通す。鍵の照合は doPost 側で済んでいる。
- *
- * 分頁・日付欄が無いのは**異常ではない**（来月の分頁がまだ無い、など）。
- * 0 を error で返すと向こうの日報が落ちるので、ok:true + note で返して
- * 「数字は 0、理由はこれ」と言う。逆に「聞き方がおかしい」ものは
- * error で返す —— 0 として返すと、向こうの日報に「その日は誰も
- * 働いていない」と出てしまい、気づけない。
- *
- * now は今日（省略時は実行時刻）。テストから固定の日を渡せるようにしてある。
- */
-function handleGetDailyHours_(body, now) {
-  const dateStr = String((body && body.date) || '').trim();
-  // AutoShift.gs の実在日判定を使う（2026-02-31 のような日を弾く）
-  const d = autoShiftRealDate_(dateStr);
-  if (!d) return jsonOut_({ ok: false, error: 'bad_date' });
-
-  // 古すぎる・先すぎる日は「別の年の分頁の数字」になりかねないので断る
-  if (!dailyHoursDateInRange_(d, now || new Date())) {
-    return jsonOut_({ ok: false, error: 'date_out_of_range' });
-  }
-
-  const out = { ok: true, date: dateStr, minutes: 0, peopleCount: 0 };
-
-  const sheet = monthSheet_(d.getFullYear(), d.getMonth() + 1);
-  if (!sheet) { out.note = 'month_sheet_not_found'; return jsonOut_(out); }
-
-  // 中身が空の分頁（名前だけ手で作った等）。getLastColumn() は 0 を返し、
-  // headerRow_ の getRange(1, 1, 1, 0) が例外になる —— そのままだと
-  // doPost の catch が生の例外文字列を返し、約束した note にならない。
-  if (sheet.getLastColumn() < 1) { out.note = 'month_sheet_empty'; return jsonOut_(out); }
-
-  // 日付欄の位置は 1 行目だけが決める（dayColumn_。位置で決め打ちしない）
-  const col = dayColumn_(sheet, d.getDate());
-  if (col === -1) { out.note = 'day_column_not_found'; return jsonOut_(out); }
-
-  const people = getRoster_(sheet);
-  if (!people.length) { out.note = 'roster_empty'; return jsonOut_(out); }
-
-  const texts = sheet.getRange(STAFF_START_ROW, col, people.length, 1).getDisplayValues();
-  const sum = dailyMinutesTotal_(texts.map(function (row) { return row[0]; }));
-  out.minutes = sum.minutes;
-  out.peopleCount = sum.peopleCount;
-  return jsonOut_(out);
-}
-
 /** 管理員專用：全員姓名、職稱、Email */
 function handleGetAdminRoster_(who) {
   if (!who.isAdmin) return jsonOut_({ ok: false, error: 'admin_only' });
@@ -4054,8 +3707,6 @@ function handleGetAdminRoster_(who) {
 /* ============================================================
  * 薪資模擬（員工本人の個人試算。正式な給与計算には一切触れない）
  * ------------------------------------------------------------
- * 設計：docs/superpowers/specs/2026-11-12-pay-simulation-design.md
- * 対象者は isTipShareStaff_ と同じ基準（正職・支援を除く）。
  * 本人の時給・目標は非表示の新規分頁2枚に保存する（時薪設定とは別物）。
  *
  * STEP 3 の範囲：設定2枚の保存・読み取りと、その往復（getPaySim/
@@ -4187,8 +3838,6 @@ function normIntInRange_(raw, min, max) {
  * 設定（時給・目標）と確定実績（confirmedMonthEntries_）をまとめて返す。
  */
 function paySimData_(who, p) {
-  if (!isTipShareStaff_(who.roleTitle)) return { ok: true, eligible: false };
-
   const win = resolveMonthWindow_(p);
   const month = win.year + '-' + pad2_(win.month);
 
@@ -4243,7 +3892,6 @@ function handleGetPaySim_(who, p) {
 /** POST { action:'setPaySim', hourlyWage?, month?, monthlyGoal? }（員工本人のみ） */
 function handleSetPaySim_(who, body) {
   if (who.role !== 'employee') return jsonOut_({ ok: false, error: 'employee_only' });
-  if (!isTipShareStaff_(who.roleTitle)) return jsonOut_({ ok: true, eligible: false });
 
   const monthRaw = body.month;
   const monthProvided = monthRaw !== undefined && monthRaw !== null && String(monthRaw).trim() !== '';
@@ -4474,15 +4122,6 @@ function doPost(e) {
     // 正体は URL の ?line=... で判定する。詳細は handleLineWebhook_ を参照。
     if (e && e.parameter && e.parameter.line) return handleLineWebhook_(e, body);
 
-    // 日報連携（taipei-salesreport）の 1 本だけは ID Token を要らない。
-    // 呼ぶのは人ではなく向こうのサーバーで、Google 帳號を持たないため。
-    // 鍵は**本文の key** で受ける（クエリ文字列だとリクエストログに残る。
-    // だから doGet には置かない —— GET には action=getDailyHours が無い）。
-    if (body.action === 'getDailyHours') {
-      if (!checkDailyHoursKey_(body.key)) return jsonOut_({ ok: false, error: 'unauthorized' });
-      return handleGetDailyHours_(body);
-    }
-
     if (!checkSharedToken_(body.token)) {
       return jsonOut_({ ok: false, error: 'unauthorized' });
     }
@@ -4500,9 +4139,6 @@ function doPost(e) {
     if (action === 'unlinkAdminNotify') return handleUnlinkAdminNotify_(who);
     if (action === 'setReminderConfig') return handleSetReminderConfig_(who, body);
     if (action === 'sendReminderTest') return handleSendReminderTest_(who, body);
-    if (action === 'setAutoShiftConfig') return handleSetAutoShiftConfig_(who, body);
-    if (action === 'applyAutoShift') return handleApplyAutoShift_(who, body);
-    if (action === 'undoAutoShift') return handleUndoAutoShift_(who, body);
 
     return jsonOut_({ ok: false, error: 'unknown action' });
   } catch (err) {
@@ -4565,11 +4201,10 @@ function handleSubmitShift_(who, body) {
     value = body.start + '\n' + body.end;
   }
 
-  // AI 自動排班の套用（applyAutoShift_）は、同じ列を読んでから書き戻す。
-  // その間にここが素通りすると、本人が今出した希望が套用側の古い読み取りで
-  // 潰され、しかも紀錄にも残らない（復原しても戻らない）。同じ Script Lock を
-  // 取って順番に通す。取れなければ「もう一度」と返す——1セルの保存なので、
-  // 黙って上書きされるより再試行してもらう方がよい。
+  // 同じ日のセルを複数の経路（本人の保存・店長の手直し）が読んでから書き
+  // 戻すことがあるので、Script Lock を取って順番に通す。取れなければ
+  // 「もう一度」と返す——1セルの保存なので、黙って上書きされるより
+  // 再試行してもらう方がよい。
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return jsonOut_({ ok: false, error: 'busy_try_again' });
   try {
@@ -4727,14 +4362,7 @@ function selfTest() {
   eq('タグは通さない', isHHMM_('<img src=x onerror=alert(1)>'), false);
   eq('時刻の後ろにタグが続くものも通さない', isHHMM_('10:30<img src=x>'), false);
 
-  // --- 本月時數排名（チップ分配の検証用）
-  eq('PTは対象', isTipShareStaff_('PT'), true);
-  eq('內場組長も対象', isTipShareStaff_('內場組長'), true);
-  eq('職稱が空でも対象', isTipShareStaff_(''), true);
-  eq('nullでも対象（正職・支援と書いてなければ対象）', isTipShareStaff_(null), true);
-  eq('正職は対象外', isTipShareStaff_('正職'), false);
-  eq('支援は対象外', isTipShareStaff_('支援'), false);
-
+  // --- 本月時數排名
   const rankSample = rankRows_([
     { name: '王', role: '', minutes: 100, days: 5 },
     { name: '李', role: '', minutes: 300, days: 10 },
@@ -4752,40 +4380,6 @@ function selfTest() {
     'email' in rankingPublicRow_(
       { name: '王', role: '', minutes: 60, days: 1, rank: 1, email: 'x@example.com' }, false),
     false);
-
-  const exclusionRows = [{ name: '山田太郎 TARO', role: '正職' }, { name: '陳小芳', role: 'PT' }];
-  eq('正職は自分がいても exclusion は fulltime',
-    rankingExclusionReason_(exclusionRows, { name: '山田太郎 TARO' }), 'fulltime_excluded');
-  eq('名簿に名前が無ければ exclusion は not_found',
-    rankingExclusionReason_(exclusionRows, { name: '該月分頁にいない人' }), 'staff_not_found_in_month_sheet');
-
-  // --- 日次の店舗合計時數（taipei-salesreport の日報が引く。氏名は返さない）
-  const dayCells = ['11:00\n15:00', '排休\nday off', '', '17:00\n21:30', 'これは時刻ではない'];
-  eq('その日の合計分数（排休・空白・時刻でない字は0）',
-    dailyMinutesTotal_(dayCells).minutes, 240 + 270);
-  eq('その日の人数は「時間が入っている人」だけ',
-    dailyMinutesTotal_(dayCells).peopleCount, 2);
-  eq('誰も入っていない日は0分', dailyMinutesTotal_(['', '排休']).minutes, 0);
-  eq('誰も入っていない日は0人', dailyMinutesTotal_(['', '排休']).peopleCount, 0);
-  eq('空配列でも落ちない', dailyMinutesTotal_([]).minutes, 0);
-  // 聞ける範囲（monthSheet_ は年を見ないので、古すぎる日は断る）
-  const dhNow = new Date(2026, 11, 10);   // 2026-12-10
-  eq('今日は聞ける', dailyHoursDateInRange_(new Date(2026, 11, 10), dhNow), true);
-  eq('92日前は聞ける', dailyHoursDateInRange_(new Date(2026, 8, 9), dhNow), true);
-  eq('93日前は断る', dailyHoursDateInRange_(new Date(2026, 8, 8), dhNow), false);
-  eq('31日後は聞ける', dailyHoursDateInRange_(new Date(2027, 0, 10), dhNow), true);
-  eq('32日後は断る', dailyHoursDateInRange_(new Date(2027, 0, 11), dhNow), false);
-  eq('去年の同じ月は断る（今年の分頁に当たるため）',
-    dailyHoursDateInRange_(new Date(2025, 11, 6), dhNow), false);
-  // 鍵は未設定なら一律拒否（この1本は ID Token を見ないので fail-closed）
-  eq('日報連携：空の鍵は一律拒絕', checkDailyHoursKey_(''), false);
-  eq('日報連携：null の鍵は一律拒絕', checkDailyHoursKey_(null), false);
-  if (isSet_(dailyHoursApiKey_())) {
-    eq('日報連携：正しい鍵は通る', checkDailyHoursKey_(dailyHoursApiKey_()), true);
-    eq('日報連携：違う鍵は拒絕', checkDailyHoursKey_(dailyHoursApiKey_() + 'X'), false);
-  } else {
-    eq('日報連携：未設定なら一律拒絕（fail-closed）', checkDailyHoursKey_('whatever'), false);
-  }
 
   // --- 薪資模擬（STEP 3：設定の保存・引き継ぎ）
   eq('時給：未入力はnull（変更しない）', normIntInRange_(undefined, 0, 10000), null);
@@ -4816,105 +4410,11 @@ function selfTest() {
 
   eq('目標：行が無ければnull', selectGoalForMonth_([], '2026-11').monthlyGoal, null);
 
-  // --- AI 自動排班（確定色の判定・採用率の計算 / STEP7）
-  // 色の定数（apps-script/AutoShift.gs の AUTO_SHIFT_COLOR_*）を変えたら
-  // 必ずここで落ちるように、定数参照ではなくリテラルの16進で書く。
+  // --- 確定/排休のセル底色の判定（店長が手で塗る色を読み取る）
+  // 色のリテラルを直書きしてあるので、判定表を変えたらここで落ちる。
   eq('開早担当色(#ffe599)はconfirmed判定', cellColorStatus_('#ffe599'), 'confirmed');
   eq('その他の確定色(#b6d7a8)はconfirmed判定', cellColorStatus_('#b6d7a8'), 'confirmed');
   eq('排休色(#d9d9d9)はoff判定', cellColorStatus_('#d9d9d9'), 'off');
-
-  // 採用率の計算式そのもの（apps-script/AutoShift.gs の
-  // autoShiftFairnessStats_: rate = round1_(100 * confirmedMinutes / wishMinutes)）
-  // を代表値1組で確かめる。130分確定 / 240分希望 → 54.2%。
-  eq('採用率の計算（確定130分/希望240分→54.2%）', round1_(100 * 130 / 240), 54.2);
-
-  // --- AI 自動排班：套用の関門（最終レビューで足した検証。ここが素通りすると
-  // 希望の外・空白セル・別の週に書き込める。試算表は触らない純粋な関数だけ見る）
-  eq('実在しない日付は通さない', autoShiftRealDate_('2026-11-31'), null);
-  eq('形が違う日付は通さない', autoShiftRealDate_('2026/11/30'), null);
-  eq('実在する日付は通る', !!autoShiftRealDate_('2026-11-30'), true);
-  const nowFor2026 = new Date(2026, 10, 29); // 2026-11-29（検証を今日の日付に依存させない）
-  eq('同じ週の日付なら通る',
-    validateAutoShiftDates_(['2026-11-09', '2026-11-15'], nowFor2026).ok, true);
-  eq('週をまたぐ日付は通さない',
-    validateAutoShiftDates_(['2026-11-15', '2026-11-16'], nowFor2026).error, 'dates_span_weeks');
-  eq('8日ぶんは通さない',
-    validateAutoShiftDates_(['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12',
-      '2026-11-13', '2026-11-14', '2026-11-15', '2026-11-16'], nowFor2026).error, 'too_many_dates');
-  // monthSheet_ は年を見ないので、別の年の日付は今年の分頁に当たってしまう
-  eq('別の年の日付は通さない',
-    validateAutoShiftDates_(['2027-11-09'], nowFor2026).error, 'date_wrong_year');
-  eq('年をまたぐ週だけは隣の年も通る',
-    validateAutoShiftDates_(['2026-12-28', '2027-01-03'], nowFor2026).ok, true);
-
-  // 紀錄の畳み込み（どれが「本人の希望」か／取り消した套用を確定に数えないか）
-  function logRow(date, name, orig, applied, wish, status) {
-    return ['b1', '2026-11-29 10:00', date, name, orig, '#ffffff', applied, wish, status];
-  }
-  const foldLive = autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '確定'));
-  eq('生きている行：その行の希望と新內容が正解', foldLive['2026-11-09|王'].appliedText, '11:00\n15:00');
-  eq('生きている行：當時希望も使う', foldLive['2026-11-09|王'].wishText, '11:00\n17:00');
-
-  const foldUndone = autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '已復原'));
-  eq('復原済み：新內容は確定に数えない', foldUndone['2026-11-09|王'].appliedText, '');
-  eq('復原済み：希望も今のセルから読む（古い希望が勝ち続けない）',
-    foldUndone['2026-11-09|王'].wishText, '');
-
-  const foldChain = autoShiftFoldLogRow_(
-    autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '確定')),
-    logRow('2026-11-09', '王', '11:00\n15:00', '12:00\n15:00', '11:00\n17:00', '已復原'));
-  eq('2回目を復原したら、1回目の希望を引き継ぐ', foldChain['2026-11-09|王'].wishText, '11:00\n17:00');
-  eq('2回目を復原したら、確定は今のセルから読む', foldChain['2026-11-09|王'].appliedText, '');
-
-  const foldPending = autoShiftFoldLogRow_({}, logRow('2026-11-09', '王', '11:00\n17:00', '11:00\n15:00', '11:00\n17:00', '套用中'));
-  eq('套用中（書き込み途中で落ちた）：確定に数えない', foldPending['2026-11-09|王'].appliedText, '');
-  eq('套用中：pending の印が付く', foldPending['2026-11-09|王'].pending, true);
-
-  // 希望との突き合わせ（空白は埋めない・排休に勤務を入れない・希望の外に出ない）
-  const wishRange = parseShiftCell_('11:00\n17:00');
-  eq('希望の範囲内なら通る',
-    autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, wishRange), true);
-  eq('希望より早い出勤は通さない',
-    autoShiftEntryFitsWish_({ off: false, start: '10:30', end: '15:00' }, wishRange), false);
-  eq('希望より遅い退勤は通さない',
-    autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '21:30' }, wishRange), false);
-  eq('希望が空白のセルには何も書かない',
-    autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, parseShiftCell_('')), false);
-  eq('希望が空白なら排休すら書かない',
-    autoShiftEntryFitsWish_({ off: true }, parseShiftCell_('')), false);
-  eq('排休の希望に勤務は入れない',
-    autoShiftEntryFitsWish_({ off: false, start: '11:00', end: '15:00' }, parseShiftCell_('排休\nday off')), false);
-  eq('希望が通らず排休で確定するのは許す',
-    autoShiftEntryFitsWish_({ off: true }, wishRange), true);
-
-  // 開早担当（黄色）は1日1人・朝イチの時段にかかっている人だけ
-  const openerNeeds = [
-    { weekday: 1, start: '10:30', end: '15:30', minCount: 2, idealCount: 2, seniorCount: 0 },
-    { weekday: 1, start: '15:30', end: '21:30', minCount: 2, idealCount: 2, seniorCount: 0 },
-  ];
-  eq('朝にかかっていれば開早担当にできる',
-    validateAutoShiftOpeners_('2026-11-09', { A: { start: '14:00', end: '18:00', opener: true } }, openerNeeds).ok, true);
-  eq('夕方だけの人は開早担当にできない',
-    validateAutoShiftOpeners_('2026-11-09', { A: { start: '15:30', end: '21:30', opener: true } }, openerNeeds).error,
-    'opener_not_in_morning');
-  eq('開早担当が2人は通さない',
-    validateAutoShiftOpeners_('2026-11-09', {
-      A: { start: '10:30', end: '15:30', opener: true },
-      B: { start: '10:30', end: '15:30', opener: true },
-    }, openerNeeds).error, 'too_many_openers');
-  eq('開早担当が居ない日はそれで通る',
-    validateAutoShiftOpeners_('2026-11-09', { A: { start: '10:30', end: '15:30' } }, openerNeeds).ok, true);
-
-  // 営業時間（金・土は22:00閉店。frontend/js/app.js の dayMax と同じ規則）
-  eq('金曜は22:00まで通る', !!validateAutoShiftApplyEntry_('2026-11-13', { start: '17:30', end: '22:00' }), true);
-  eq('土曜は22:00まで通る', !!validateAutoShiftApplyEntry_('2026-11-14', { start: '17:30', end: '22:00' }), true);
-  eq('木曜に22:00は通さない', validateAutoShiftApplyEntry_('2026-11-12', { start: '17:30', end: '22:00' }), null);
-  eq('日曜に22:00は通さない', validateAutoShiftApplyEntry_('2026-11-15', { start: '17:30', end: '22:00' }), null);
-  eq('開店前は通さない', validateAutoShiftApplyEntry_('2026-11-09', { start: '09:00', end: '12:00' }), null);
-
-  // 設定の自由入力：先頭が = は数式になってしまうので受けない
-  eq('先頭が = の姓名は受けない', autoShiftFreeText_('=1+1', 100), null);
-  eq('普通の姓名はそのまま', autoShiftFreeText_(' 王大明 ', 100), '王大明');
 
   // --- 日付欄の位置は 1 行目から引く（位置で決め打ちしない。2026-12 の事故）
   const shifted = ['職稱', '姓名', 'Email', '11/30', 1, 2, 3];
