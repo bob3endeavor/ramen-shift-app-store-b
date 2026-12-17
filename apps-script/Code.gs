@@ -1470,12 +1470,6 @@ function lineWebhookKey_() { return (props_().getProperty('LINE_WEBHOOK_KEY') ||
 function appUrl_() { return (props_().getProperty('APP_URL') || '').trim(); }
 function liffId_() { return (props_().getProperty('LIFF_ID') || '').trim(); }
 
-// 「@回報」で営業額を引くための別システム（taipei-salesreport）の連携先。
-// 鍵のプロパティ名は向こうの Secret 名と**同一**にしてある（API_TOKEN が
-// frontend/js/config.js と一致必須なのと同じ流儀。取り違えを防ぐため）。
-function reportSummaryApiUrl_() { return (props_().getProperty('REPORT_SUMMARY_API_URL') || '').trim(); }
-function reportSummaryApiKey_() { return (props_().getProperty('REPORT_SUMMARY_API_KEY') || '').trim(); }
-
 /**
  * DM から排班フォームを直接開くためのリンク。
  * LIFF の URL なら LINE アプリ内でそのまま開き、ログイン操作も要らない。
@@ -1873,18 +1867,6 @@ function takeDayShiftCooldown_(groupId) {
 }
 
 /**
- * 「@回報」用のクールダウン。@明天上班 とは**別枠**にする
- * （片方を打ったせいでもう片方が黙る、という分かりにくい挙動を避ける）。
- */
-function takeReportCooldown_(groupId) {
-  const cache = CacheService.getScriptCache();
-  const key = 'report:' + groupId;
-  if (cache.get(key)) return false;
-  cache.put(key, '1', DAY_SHIFT_COOLDOWN_SEC);
-  return true;
-}
-
-/**
  * 送らずに「@明天上班 に返す本文」をログへ出す（店主・開発者の確認用）。
  * Apps Script のエディタからこれを実行して、中身を見てから実機で試す。
  */
@@ -2095,11 +2077,6 @@ function setupLineReminder() {
     // 空文字にするとプロパティ画面で保存できなくなる（LINE_UNSET を参照）
     LINE_TARGET_ID: LINE_UNSET,
     LINE_WEBHOOK_KEY: Utilities.getUuid().replace(/-/g, ''),
-    // 「@回報」で営業額を引くための別システム（taipei-salesreport）の連携先。
-    // URL は {WORKER_ORIGIN}/api/line/report-summary、鍵は向こうの
-    // REPORT_SUMMARY_API_KEY（Secret）と同じ値を入れる。
-    REPORT_SUMMARY_API_URL: 'PASTE_REPORT_SUMMARY_API_URL',
-    REPORT_SUMMARY_API_KEY: 'PASTE_REPORT_SUMMARY_API_KEY',
     APP_URL: 'PASTE_YOUR_FRONTEND_URL',
     // 催促DMから排班フォームを直接開くため（frontend/js/config.js の LIFF_ID と同じ値）
     LIFF_ID: 'PASTE_YOUR_LIFF_ID',
@@ -2195,12 +2172,6 @@ function handleLineWebhook_(e, body) {
 /** 「@明天上班」。@ 無しの「明天上班」には反応しない（雑談への誤反応を避ける） */
 const TOMORROW_CMD_RE = /^[@＠]明天上班/;
 
-/**
- * 「@回報」。taipei-salesreport 側の TRIGGER_PATTERN と同じ**完全一致**にする
- * （「@回報 お疲れ様」は無反応。あちらのテストで固定済みの仕様に合わせる）。
- */
-const REPORT_CMD_RE = /^[@＠]回報$/;
-
 function handleLineEvent_(ev) {
   const source = (ev && ev.source) || {};
 
@@ -2212,10 +2183,6 @@ function handleLineEvent_(ev) {
         '謝謝邀請，但這個官方帳號已經綁定在另一個群組了，',
         '在這裡不會回覆班表的訊息。',
         '要改成這個群組的話，請找店長重新設定。',
-        '',
-        // 班表は単一の登録群組だけだが「@回報」は店舗ごとの群組で動く。
-        // これを書かないと店長が「招いたのに何も動かない」と誤解する。
-        '（不過在這個群組傳「@回報」還是可以查今天的營業額。）',
       ].join('\n'));
       return;
     }
@@ -2223,7 +2190,6 @@ function handleLineEvent_(ev) {
       '謝謝邀請！以後忘記填希望排班的人，我會私訊提醒。',
       '',
       '在這個群組傳「@明天上班」，我會回覆明天上班的人和時段。',
-      '傳「@回報」可以查今天的營業額。',
       '想被 @ 點名的話，請從官方帳號的選單打開班表完成綁定。',
     ].join('\n'));
     return;
@@ -2240,11 +2206,6 @@ function handleLineEvent_(ev) {
 
   if (TOMORROW_CMD_RE.test(text)) {
     handleTomorrowShiftCommand_(ev, source);
-    return;
-  }
-
-  if (REPORT_CMD_RE.test(text)) {
-    handleReportCommand_(ev, source);
     return;
   }
 
@@ -2281,70 +2242,6 @@ function handleTomorrowShiftCommand_(ev, source) {
   const dateStr = tomorrowISO_();
   const list = dayShiftList_(dateStr);
   lineReplyMessage_(ev.replyToken, buildDayShiftMessage_(dateStr, list, lineUserIdMap_()));
-}
-
-/**
- * 「@回報」への返信。その群組に紐づく店舗の、今日の営業額を別システム
- * （taipei-salesreport）から取って返す。
- *
- * ⚠ **lineTargetId_() との照合は入れない。** ここが排班機能との決定的な違い。
- * @明天上班 は班表（全員の実名と時段）を出すので単一の登録群組だけに答えるが、
- * @回報 は店舗ごとに別の群組で使うのが前提で、LINE_TARGET_ID は単一の
- * プロパティなので2店舗目以降を覚えられない。「その群組が正当か」は向こうが
- * stores.line_group_id の登録有無で判定する。ここは groupId を素通しするだけ。
- *
- * 失敗しても群組にはエラーを出さない（既存の「雑談には一切反応しない」方針に
- * 合わせる）。切り分けは Apps Script の実行ログに残した console.error から行う。
- */
-function handleReportCommand_(ev, source) {
-  if (source.type !== 'group') return;   // 個人 DM には groupId が無い
-  if (!takeReportCooldown_(source.groupId)) return;
-
-  const url = reportSummaryApiUrl_();
-  const key = reportSummaryApiKey_();
-  if (!isSet_(url) || !isSet_(key)) {
-    console.error('@回報: REPORT_SUMMARY_API_URL / REPORT_SUMMARY_API_KEY が未設定');
-    return;
-  }
-
-  let res;
-  try {
-    res = UrlFetchApp.fetch(url, {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { Authorization: 'Bearer ' + key },
-      // groupId はクエリ文字列ではなくボディで渡す（向こうの observability が
-      // 有効で、クエリ文字列はリクエストログに残るため）
-      payload: JSON.stringify({ groupId: source.groupId }),
-      muteHttpExceptions: true,
-    });
-  } catch (err) {
-    console.error('@回報: 連携先の呼び出しに失敗した: ' + err);
-    return;
-  }
-
-  const code = res.getResponseCode();
-  const bodyText = String(res.getContentText() || '');
-  if (code < 200 || code >= 300) {
-    console.error('@回報: 連携先が ' + code + ' を返した: ' + bodyText.slice(0, 300));
-    return;
-  }
-
-  let body;
-  try {
-    body = JSON.parse(bodyText);
-  } catch (err) {
-    console.error('@回報: 連携先の応答が JSON ではない: ' + bodyText.slice(0, 300));
-    return;
-  }
-
-  if (!body || !body.text) {
-    // 店舗が未登録・その曜日に時段が無い、など。向こうが reason を添えてくれる。
-    console.error('@回報: テキストが返らなかった（reason: ' + (body && body.reason) + '）');
-    return;
-  }
-
-  lineReply_(ev.replyToken, body.text);
 }
 
 /**
