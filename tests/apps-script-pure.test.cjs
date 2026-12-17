@@ -59,7 +59,11 @@ function loadGas() {
   `;
   
   const exported = [
-    'parseShiftCell_', 'cellColorStatus_', 'round1_', 'isHHMM_', 'toMin_',
+    'parseShiftCell_', 'cellColorStatus_', 'round1_', 'isHHMM_', 'toMin_', 'shiftMinutes_',
+    // store-b Phase 2：固定バンド・14日ブロック・年付き分頁
+    'SHIFT_BANDS', 'bandsToCellValue_', 'cellValueToBands_',
+    'BLOCK_ANCHOR', 'blockIndexOf_', 'blockDatesOf_',
+    'monthSheet_', 'createMonthSheet_', 'parseMonthSheetName_',
     // 見出しの土日・祝日の色（データ行には付けない）まわり
     'taiwanHolidayRead_', 'holidayTableStatus_', 'refreshHeaderWeekendHolidayColors_',
     'refreshMonthHeader_', 'clearOldWeekendBg_', 'HEADER_BG',
@@ -405,4 +409,141 @@ test('ブレーカーは Google と LINE で同じ鍵を共有する（UrlFetch 
   // 鍵が消えた（＝TTL 切れ）ら、また外へ出られる
   delete cache.store[g.VERIFY_TRIP_KEY];
   eqDeep('TTL が切れれば閉じる', g.verifyBreakerOpen_(cache), false);
+});
+
+/* ============================================================
+ * store-b Phase 2 — バックエンド基盤（固定バンド・14日ブロック・年付き分頁）
+ * Q6: 24:00 は遅番の終値として通す（翌日 0 時を同日欄の終わりとして書く）。
+ * ========================================================== */
+
+test('isHHMM_ は 24:00 だけを境界として通す', () => {
+  eqDeep('24:00 は通す（遅番の終値）', g.isHHMM_('24:00'), true);
+  eqDeep('24:01 は通さない', g.isHHMM_('24:01'), false);
+  eqDeep('25:00 は通さない', g.isHHMM_('25:00'), false);
+  eqDeep('23:59 は通す（従来どおり）', g.isHHMM_('23:59'), true);
+});
+
+/* ------------------------------------------------------------
+ * SHIFT_BANDS（Q19）と、API バンドID ⇔ セル文字列の変換（Q16/Q30）
+ * ---------------------------------------------------------- */
+
+test('SHIFT_BANDS は3バンド固定（ランチ・早番・遅番）', () => {
+  eqDeep('ランチ 10:00-15:00', g.SHIFT_BANDS.lunch, ['10:00', '15:00']);
+  eqDeep('早番 17:00-24:00', g.SHIFT_BANDS.early, ['17:00', '24:00']);
+  eqDeep('遅番 00:00-06:00', g.SHIFT_BANDS.late, ['00:00', '06:00']);
+  eqDeep('declared順はランチ→早番→遅番', Object.keys(g.SHIFT_BANDS), ['lunch', 'early', 'late']);
+});
+
+test('bandsToCellValue_：単一バンドはゼロ埋め2行', () => {
+  eqDeep('遅番のみ', g.bandsToCellValue_(['late']), '00:00\n06:00');
+});
+
+test('bandsToCellValue_：複数バンドは declared 順（選んだ順ではない）で並べる', () => {
+  eqDeep('早番→ランチの順で渡してもランチが先', g.bandsToCellValue_(['early', 'lunch']),
+    '10:00\n15:00\n17:00\n24:00');
+});
+
+test('bandsToCellValue_：未知のバンドIDや空は null（fail-closed の土台）', () => {
+  eqDeep('未知のID', g.bandsToCellValue_(['lunch', 'nightowl']), null);
+  eqDeep('空配列', g.bandsToCellValue_([]), null);
+  eqDeep('非配列', g.bandsToCellValue_(undefined), null);
+});
+
+test('cellValueToBands_：時刻ペアをバンドIDに解決する', () => {
+  eqDeep('単一バンド（ランチ）', g.cellValueToBands_('10:00\n15:00'),
+    [{ id: 'lunch', start: '10:00', end: '15:00' }]);
+  eqDeep('2バンド（ランチ＋早番）', g.cellValueToBands_('10:00\n15:00\n17:00\n24:00'), [
+    { id: 'lunch', start: '10:00', end: '15:00' },
+    { id: 'early', start: '17:00', end: '24:00' },
+  ]);
+  eqDeep('定義どおりでない時刻は id:null で寛容に読む', g.cellValueToBands_('9:00\n12:00'),
+    [{ id: null, start: '09:00', end: '12:00' }]);
+  eqDeep('空は空配列', g.cellValueToBands_(''), []);
+  eqDeep('奇数個の余りは捨てる', g.cellValueToBands_('10:00\n15:00\n17:00'),
+    [{ id: 'lunch', start: '10:00', end: '15:00' }]);
+});
+
+/* ------------------------------------------------------------
+ * parseShiftCell_（Q7）：戻り値を {off, bands, text} に一本化
+ * ---------------------------------------------------------- */
+
+test('parseShiftCell_：単一バンド', () => {
+  eqDeep('ランチだけ', g.parseShiftCell_('10:00\n15:00'),
+    { off: false, bands: [{ id: 'lunch', start: '10:00', end: '15:00' }], text: '10:00 15:00' });
+});
+
+test('parseShiftCell_：複数バンド（2つ目以降が消えないことを固定する）', () => {
+  const got = g.parseShiftCell_('10:00\n15:00\n17:00\n24:00');
+  eqDeep('off は false', got.off, false);
+  eqDeep('bands は2件（ランチ＋早番）', got.bands, [
+    { id: 'lunch', start: '10:00', end: '15:00' },
+    { id: 'early', start: '17:00', end: '24:00' },
+  ]);
+  eqDeep('text は両方を含む', got.text, '10:00 15:00 / 17:00 24:00');
+});
+
+test('parseShiftCell_：休み・空欄・読めない文字', () => {
+  eqDeep('排休', g.parseShiftCell_('排休'), { off: true, bands: [], text: '排休' });
+  eqDeep('day off（後方互換）', g.parseShiftCell_('day off').off, true);
+  eqDeep('空欄は null', g.parseShiftCell_(''), null);
+  eqDeep('null は null', g.parseShiftCell_(null), null);
+  eqDeep('時刻として読めない文字は null', g.parseShiftCell_('公休'), null);
+});
+
+/* ------------------------------------------------------------
+ * shiftMinutes_：複数バンドの合計分数（最大の事故リスク＝黙って消えること）
+ * ---------------------------------------------------------- */
+
+test('shiftMinutes_：単一バンドは従来どおり', () => {
+  eqDeep('ランチ=300分', g.shiftMinutes_(g.parseShiftCell_('10:00\n15:00')), 300);
+});
+
+test('shiftMinutes_：複数バンドは合計する（2つ目以降が消えない）', () => {
+  // ランチ(300) + 早番(420) = 720分。2つ目のバンドが抜け落ちると300分になる。
+  eqDeep('ランチ＋早番=720分', g.shiftMinutes_(g.parseShiftCell_('10:00\n15:00\n17:00\n24:00')), 720);
+  // 3バンド全選択（Q20/Q49 の18時間警告の対象）＝300+420+360=1080分
+  eqDeep('3バンド全選択=1080分',
+    g.shiftMinutes_(g.parseShiftCell_('10:00\n15:00\n17:00\n24:00\n00:00\n06:00')), 1080);
+});
+
+test('shiftMinutes_：排休・空は0分', () => {
+  eqDeep('排休は0分', g.shiftMinutes_(g.parseShiftCell_('排休')), 0);
+  eqDeep('null は0分', g.shiftMinutes_(null), 0);
+});
+
+/* ------------------------------------------------------------
+ * 14日ブロック（Q18/Q23/Q27）：BLOCK_ANCHOR からの固定14日刻み。
+ * ISO週の偶奇は使わない（2026-12-28 は奇週、2027-01-04 も奇週で破綻するため）。
+ * ---------------------------------------------------------- */
+
+test('BLOCK_ANCHOR は 2026-12-28（月）', () => {
+  eqDeep('アンカー日', g.BLOCK_ANCHOR, '2026-12-28');
+});
+
+test('blockIndexOf_：アンカー当日と、年をまたぐ14日ぶんは同じブロック', () => {
+  eqDeep('アンカー当日はブロック0', g.blockIndexOf_('2026-12-28'), 0);
+  eqDeep('年またぎの1/1もブロック0', g.blockIndexOf_('2027-01-01'), 0);
+  eqDeep('ブロック0の最終日(1/10)もブロック0', g.blockIndexOf_('2027-01-10'), 0);
+  eqDeep('ブロック0の翌日(1/11)はブロック1', g.blockIndexOf_('2027-01-11'), 1);
+  eqDeep('アンカーの前日(12/27)は前のブロック(-1)', g.blockIndexOf_('2026-12-27'), -1);
+});
+
+test('blockDatesOf_：14日ぶんを昇順で返す。年またぎでも日付が正しく解決される', () => {
+  const block0 = g.blockDatesOf_(0);
+  eqDeep('14日ぶん', block0.length, 14);
+  eqDeep('初日はアンカー', block0[0], '2026-12-28');
+  eqDeep('最終日は1/10（年またぎ）', block0[13], '2027-01-10');
+  eqDeep('年またぎの中身も正しい（12/31→1/1が連続）',
+    [block0[3], block0[4]], ['2026-12-31', '2027-01-01']);
+
+  const blockMinus1 = g.blockDatesOf_(-1);
+  eqDeep('前のブロックの初日', blockMinus1[0], '2026-12-14');
+  eqDeep('前のブロックの最終日はアンカーの前日', blockMinus1[13], '2026-12-27');
+});
+
+test('blockIndexOf_ と blockDatesOf_ は往復する', () => {
+  const dates = g.blockDatesOf_(3);
+  dates.forEach(function (iso) {
+    assert.equal(g.blockIndexOf_(iso), 3, iso + ' はブロック3のはず');
+  });
 });

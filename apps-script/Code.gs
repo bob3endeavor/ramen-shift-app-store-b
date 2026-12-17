@@ -189,6 +189,40 @@ function parseISO_(s) {
 
 function pad2_(n) { return n < 10 ? '0' + n : '' + n; }
 
+/* ============================================================
+ * 14日ブロック（Q18/Q23/Q27）
+ * ------------------------------------------------------------
+ * 毎週ロールする ISO週ではなく、BLOCK_ANCHOR からの固定14日刻み。
+ * ISO週の偶奇は使わない：2026-12-28 は ISO第53週（奇）、2027-01-04 は
+ * ISO第1週（また奇）で、奇数週が2週連続して偶奇が崩れることを検証済み。
+ * ========================================================== */
+
+/** ブロック0の初日（月曜）。この日を含む14日間が常にブロック0。 */
+const BLOCK_ANCHOR = '2026-12-28';
+const BLOCK_LENGTH_DAYS = 14;
+
+/** 2つの YYYY-MM-DD の日数差（b - a）。年またぎでも Date の繰り上げで正しく出る。 */
+function daysBetweenISO_(aIso, bIso) {
+  return Math.round((parseISO_(bIso).getTime() - parseISO_(aIso).getTime()) / 86400000);
+}
+
+/** 日付がどのブロック番号に属すか。0 = BLOCK_ANCHOR を含む14日間。負の番号は過去のブロック。 */
+function blockIndexOf_(dateStr) {
+  return Math.floor(daysBetweenISO_(BLOCK_ANCHOR, dateStr) / BLOCK_LENGTH_DAYS);
+}
+
+/** ブロック番号 → その14日ぶんの YYYY-MM-DD 配列（昇順）。年またぎも日付計算に任せる。 */
+function blockDatesOf_(index) {
+  const anchor = parseISO_(BLOCK_ANCHOR);
+  const dates = [];
+  for (let i = 0; i < BLOCK_LENGTH_DAYS; i++) {
+    const d = new Date(anchor.getFullYear(), anchor.getMonth(),
+      anchor.getDate() + index * BLOCK_LENGTH_DAYS + i);
+    dates.push(d.getFullYear() + '-' + pad2_(d.getMonth() + 1) + '-' + pad2_(d.getDate()));
+  }
+  return dates;
+}
+
 /**
  * 同一次執行內重複用同一個 Spreadsheet 物件。
  * SPREADSHEET_ID 留空時用綁定的試算表（container-bound script）。
@@ -1371,22 +1405,74 @@ function checkSharedToken_(provided) {
 
 /* ============================================================
  * 班別 / 時數解析
+ * ------------------------------------------------------------
+ * Q19: 固定3バンド。キーの並び順（宣言順）がそのままセルへ書く順序になる
+ * （Object.keys は文字列キーなら必ず宣言順で返る＝ES2015 以降の仕様）。
  * ========================================================== */
 
-/** 把儲存格文字解析成 { off, start, end, text } 或 null */
+const SHIFT_BANDS = {
+  lunch: ['10:00', '15:00'],
+  early: ['17:00', '24:00'],
+  late: ['00:00', '06:00'],
+};
+
+/**
+ * API のバンドID配列（['lunch','early']）→ セル文字列。
+ * declared順（ランチ→早番→遅番）に並べ直すので、選んだ順を渡しても
+ * 書き込まれる形は常に同じになる（Q30: 書き込みは厳格）。
+ * 未知のIDが1つでも混ざっていたら null（呼び出し側の fail-closed の土台。
+ * 実際に拒否するのは Phase 3 の handleSubmitShift_）。
+ */
+function bandsToCellValue_(bandIds) {
+  const ids = Array.isArray(bandIds) ? bandIds : [];
+  if (!ids.length) return null;
+  for (let i = 0; i < ids.length; i++) {
+    if (!SHIFT_BANDS[ids[i]]) return null;
+  }
+  const times = [];
+  Object.keys(SHIFT_BANDS).forEach(function (id) {
+    if (ids.indexOf(id) === -1) return;
+    times.push(SHIFT_BANDS[id][0], SHIFT_BANDS[id][1]);
+  });
+  return times.join('\n');
+}
+
+/**
+ * セル文字列 → [{id, start, end}, ...]。
+ * 時刻らしき文字列を2個ずつ組にし、SHIFT_BANDS のどれかと完全一致すれば
+ * そのIDを付ける。一致しない組（店長の手打ちなど）は id:null のまま
+ * 寛容に返す（Q30: 読み取りは寛容）。奇数個余った最後の1つは捨てる。
+ */
+function cellValueToBands_(raw) {
+  const t = String(raw == null ? '' : raw).trim();
+  if (!t) return [];
+  const times = t.match(/\d{1,2}:\d{2}/g);
+  if (!times) return [];
+
+  const bands = [];
+  for (let i = 0; i + 1 < times.length; i += 2) {
+    const start = normTime_(times[i]);
+    const end = normTime_(times[i + 1]);
+    let id = null;
+    Object.keys(SHIFT_BANDS).forEach(function (bandId) {
+      if (SHIFT_BANDS[bandId][0] === start && SHIFT_BANDS[bandId][1] === end) id = bandId;
+    });
+    bands.push({ id: id, start: start, end: end });
+  }
+  return bands;
+}
+
+/** 把儲存格文字解析成 { off, bands, text } 或 null。bands は cellValueToBands_ 参照。 */
 function parseShiftCell_(raw) {
   const t = String(raw == null ? '' : raw).trim();
   if (!t) return null;
   if (t.indexOf('排休') === 0 || /day\s*off/i.test(t)) {
-    return { off: true, start: '', end: '', text: '排休' };
+    return { off: true, bands: [], text: '排休' };
   }
-  const times = t.match(/\d{1,2}:\d{2}/g);
-  if (times && times.length >= 2) {
-    const start = normTime_(times[0]);
-    const end = normTime_(times[1]);
-    return { off: false, start: start, end: end, text: start + ' ' + end };
-  }
-  return null;
+  const bands = cellValueToBands_(t);
+  if (!bands.length) return null;
+  const text = bands.map(function (b) { return b.start + ' ' + b.end; }).join(' / ');
+  return { off: false, bands: bands, text: text };
 }
 
 function normTime_(s) {
@@ -1399,20 +1485,31 @@ function toMin_(s) {
   return parts[0] * 60 + parts[1];
 }
 
-/** 'HH:MM'（00:00〜23:59）か。toMin_ は形を確かめずに NaN を返すので、その前に使う */
+/**
+ * 'HH:MM'（00:00〜23:59、ならびに遅番の終値としての 24:00）か。
+ * toMin_ は形を確かめずに NaN を返すので、その前に使う。
+ * Q6: 24:00 は「当日の24時＝翌日0時」として受理する（24:01 以降は拒否）。
+ */
 function isHHMM_(s) {
   const m = String(s == null ? '' : s).trim().match(/^(\d{1,2}):(\d{2})$/);
-  return !!m && Number(m[1]) <= 23 && Number(m[2]) <= 59;
+  if (!m) return false;
+  const h = Number(m[1]), mm = Number(m[2]);
+  if (mm > 59) return false;
+  if (h === 24) return mm === 0;
+  return h <= 23;
 }
 
-/** 班別長度（分鐘）；排休/空白為 0 */
+/**
+ * 班別長度（分鐘）；排休/空白為 0。複数バンドは全部ぶん合計する
+ * （2つ目以降がここで黙って消えるのが Phase 2 最大の事故リスク）。
+ */
 function shiftMinutes_(shift) {
   if (!shift || shift.off) return 0;
-  const mins = toMin_(shift.end) - toMin_(shift.start);
-  return mins > 0 ? mins : 0;
+  return shift.bands.reduce(function (sum, b) {
+    const mins = toMin_(b.end) - toMin_(b.start);
+    return sum + (mins > 0 ? mins : 0);
+  }, 0);
 }
-
-function rangesOverlap_(a, b) { return a[0] < b[1] && b[0] < a[1]; }
 
 function round1_(n) { return Math.round(n * 10) / 10; }
 
@@ -4250,7 +4347,9 @@ function selfTest() {
   // --- 班別の時刻の形（submitShift が試算表へ書く前に通す関門）
   eq('HH:MM は通る', isHHMM_('10:30'), true);
   eq('H:MM も通る', isHHMM_('9:05'), true);
-  eq('時が 24 以上は通さない', isHHMM_('24:00'), false);
+  eq('24:00 は遅番の終値として通す', isHHMM_('24:00'), true);
+  eq('24:01 は通さない', isHHMM_('24:01'), false);
+  eq('25:00 は通さない', isHHMM_('25:00'), false);
   eq('分が 60 以上は通さない', isHHMM_('10:60'), false);
   eq('空は通さない', isHHMM_(''), false);
   eq('null は通さない', isHHMM_(null), false);
