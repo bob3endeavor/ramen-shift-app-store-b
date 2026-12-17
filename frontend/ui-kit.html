@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>store-b UIキット</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=DotGothic16&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=20261218a">
+<style>
+  /* このページ専用（キット内の見出し・サンプル枠だけに使う。本番の3画面には出さない） */
+  .kit-swatch-row{ display:flex; flex-wrap:wrap; gap:12px; }
+  .kit-swatch{
+    width:120px; display:flex; flex-direction:column; gap:6px;
+  }
+  .kit-swatch i{
+    display:block; height:56px; border-radius:var(--r-card);
+    border:1px solid var(--rule-2);
+  }
+  .kit-swatch span{ font-family:'DotGothic16',monospace; font-size:11px; color:var(--ink-2); }
+  .kit-scale-row{ display:flex; gap:16px; align-items:flex-end; flex-wrap:wrap; }
+  .kit-scale{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .kit-scale i{ display:block; width:64px; height:64px; background:var(--paper-2); border:1px solid var(--rule); }
+  .kit-scale span{ font-size:12px; color:var(--ink-2); }
+  .kit-type-row{ display:flex; flex-direction:column; gap:12px; }
+  .kit-type-row .label{ font-size:12px; color:var(--ink-3); margin-bottom:2px; }
+  .kit-icon-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:16px; }
+  .kit-icon-cell{ display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); }
+  .kit-icon-cell .i{ width:24px; height:24px; color:var(--ink); }
+  .kit-note{ font-size:13px; color:var(--ink-3); margin:4px 0 16px; }
+  .kit-grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+  .kit-static-toast{ position:static; transform:none; display:inline-block; }
+  .kit-static-error{ position:static; display:block; }
+  @media (max-width:860px){ .kit-grid-2{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body class="admin-body">
+
+<div class="desk">
+
+  <div class="lang-bar">
+    <div class="lang-switch" data-lang-demo>
+      <button type="button" class="is-on" data-lang="ja">日本語</button>
+      <button type="button" data-lang="zh">中文</button>
+    </div>
+  </div>
+
+  <header class="noren">
+    <p class="eyebrow">STORE-B DESIGN SYSTEM</p>
+    <h1>UIキット</h1>
+    <p>既存店（MOTONARI台北京站店）のトークン・書体をそのまま引き継ぎ、store-b の新しい部品
+      （固定3バンド＋休み・14日ブロック）だけを同じ言語で追加したカタログ。
+      見た目の最終判断は <code>npm run dev</code> でブラウザから。</p>
+  </header>
+
+  <!-- 01 トークン -->
+  <section class="section">
+    <div class="section-title"><span class="num">01</span><h2>トークン</h2></div>
+
+    <p class="kit-type-row label">色（紙と墨）</p>
+    <div class="kit-swatch-row">
+      <div class="kit-swatch"><i style="background:var(--paper)"></i><span>--paper</span></div>
+      <div class="kit-swatch"><i style="background:var(--paper-2)"></i><span>--paper-2</span></div>
+      <div class="kit-swatch"><i style="background:var(--ink)"></i><span>--ink</span></div>
+      <div class="kit-swatch"><i style="background:var(--ground)"></i><span>--ground</span></div>
+      <div class="kit-swatch"><i style="background:var(--board)"></i><span>--board</span></div>
+      <div class="kit-swatch"><i style="background:var(--chili)"></i><span>--chili（主操作のみ）</span></div>
+    </div>
+
+    <p class="kit-type-row label" style="margin-top:16px">意味色（飾りには使わない）</p>
+    <div class="kit-swatch-row">
+      <div class="kit-swatch"><i style="background:var(--ok)"></i><span>--ok</span></div>
+      <div class="kit-swatch"><i style="background:var(--warn)"></i><span>--warn</span></div>
+      <div class="kit-swatch"><i style="background:var(--today)"></i><span>--today</span></div>
+      <div class="kit-swatch"><i style="background:var(--off)"></i><span>--off（休み）</span></div>
+      <div class="kit-swatch"><i style="background:var(--line-green)"></i><span>--line-green</span></div>
+    </div>
+
+    <p class="kit-type-row label" style="margin-top:16px">角丸の段階（間隔はすべて4の倍数）</p>
+    <div class="kit-scale-row">
+      <div class="kit-scale"><i style="border-radius:var(--r-tag)"></i><span>tag 6px</span></div>
+      <div class="kit-scale"><i style="border-radius:var(--r-ctl)"></i><span>ctl 10px</span></div>
+      <div class="kit-scale"><i style="border-radius:var(--r-card)"></i><span>card 14px</span></div>
+      <div class="kit-scale"><i style="border-radius:var(--r-panel)"></i><span>panel 16px</span></div>
+    </div>
+  </section>
+
+  <!-- 02 タイポ階層 -->
+  <section class="section">
+    <div class="section-title"><span class="num">02</span><h2>タイポ階層</h2></div>
+    <div class="kit-type-row">
+      <div>
+        <p class="label">見出し大（Noto Serif TC 600, 24/32）— .noren h1</p>
+        <p style="font-family:'Noto Serif TC',serif;font-weight:600;font-size:24px;line-height:32px;margin:0">次の2週間のシフト希望</p>
+      </div>
+      <div>
+        <p class="label">節見出し（Noto Serif TC 600, 18/24）— .section-title h2</p>
+        <p style="font-family:'Noto Serif TC',serif;font-weight:600;font-size:18px;line-height:24px;margin:0">14日の提出</p>
+      </div>
+      <div>
+        <p class="label">本文（Noto Sans TC 400, 14/20）</p>
+        <p style="font-size:14px;line-height:20px;margin:0">来週のシフト希望を、次の画面から提出してください。締切は期首の前日です。</p>
+      </div>
+      <div>
+        <p class="label">注記（Noto Sans TC 400, 13/20, --ink-2）</p>
+        <p style="font-size:13px;line-height:20px;color:var(--ink-2);margin:0">概算です。正式な金額は給与明細をご確認ください。</p>
+      </div>
+      <div>
+        <p class="label">数字（tabular-nums）</p>
+        <p style="font-variant-numeric:tabular-nums;font-size:16px;margin:0">10:00 / 17:00 / 24:00 / 00:00–06:00</p>
+      </div>
+      <div>
+        <p class="label">看板の声（DotGothic16）— 眉書き・節番号・週ラベル・コードの3〜4箇所だけ</p>
+        <p style="font-family:'DotGothic16',monospace;font-size:14px;color:var(--chili);margin:0">01 ／ ブロック #42</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 ボタン全状態 -->
+  <section class="section">
+    <div class="section-title"><span class="num">03</span><h2>ボタン全状態</h2></div>
+    <div class="kit-grid-2">
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <button class="btn-primary" type="button">提出する</button>
+        <button class="btn-primary" type="button" disabled>提出する（disabled）</button>
+        <button class="btn-line" type="button">LINEと連携する</button>
+        <button class="btn-line" type="button" disabled>LINEと連携する（disabled）</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <button class="week-btn" type="button">次の週へ</button>
+        <button class="btn-copy-week" type="button">前期をコピー</button>
+        <button class="btn-copy-week" type="button" disabled>前期をコピー（disabled）</button>
+        <button class="btn-link" type="button">詳しく見る</button>
+      </div>
+    </div>
+    <p class="kit-type-row label" style="margin-top:16px">入口（choose-grid）</p>
+    <div class="choose-grid" style="max-width:360px">
+      <a href="#" class="choose-btn" id="chooseStaff">
+        <span class="c-title">スタッフ画面</span>
+        <span class="c-desc">シフト希望を提出</span>
+      </a>
+      <a href="#" class="choose-btn">
+        <span class="c-title">管理画面</span>
+        <span class="c-desc">全員の提出状況</span>
+      </a>
+    </div>
+  </section>
+
+  <!-- 04 バンドトグル -->
+  <section class="section">
+    <div class="section-title"><span class="num">04</span><h2>バンドトグル（4状態）</h2></div>
+    <p class="kit-note">ランチ・早番・遅番は複数選択可。休みを押すと3バンドは全オフ（排他）。
+      3バンド全選択（18時間）はフロントで警告するが拒否はしない。</p>
+    <div class="band-grid" data-band-demo style="max-width:360px">
+      <button type="button" class="band-btn is-on" data-band="lunch"><span class="b-name">ランチ</span><span class="b-time">10:00–15:00</span></button>
+      <button type="button" class="band-btn is-on" data-band="early"><span class="b-name">早番</span><span class="b-time">17:00–24:00</span></button>
+      <button type="button" class="band-btn" data-band="late"><span class="b-name">遅番</span><span class="b-time">00:00–06:00</span></button>
+      <button type="button" class="band-btn band-off" data-band="off"><span class="b-name">休み</span></button>
+    </div>
+    <div class="note is-warn" style="max-width:360px">
+      <span class="i i-alert"></span>
+      3バンドすべてを選ぶと18時間になります。提出はできます。
+    </div>
+  </section>
+
+  <!-- 05 14日リスト -->
+  <section class="section">
+    <div class="section-title"><span class="num">05</span><h2>14日リスト（編集領域）</h2></div>
+    <p class="kit-note">次期ブロックのみ編集可。1日1行、タップで上のバンドトグルを開く。第2週の境目には見出しを挟む（Q28：タブにしない）。</p>
+    <div class="day-list" style="max-width:440px">
+      <div class="week-heading">第1週<span class="wh-range">（12/28〜1/3）</span></div>
+      <button type="button" class="day-row has-entry is-today"><span class="dr-date"><span class="dr-dow">月</span><span class="dr-dnum">12/28</span></span><span class="dr-status">ランチ・早番</span></button>
+      <button type="button" class="day-row has-entry"><span class="dr-date"><span class="dr-dow">火</span><span class="dr-dnum">12/29</span></span><span class="dr-status">遅番</span></button>
+      <button type="button" class="day-row has-entry"><span class="dr-date"><span class="dr-dow">水</span><span class="dr-dnum">12/30</span></span><span class="dr-status">休み</span></button>
+      <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow">木</span><span class="dr-dnum">12/31</span></span><span class="dr-status is-empty">未提出</span></button>
+      <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow sat">土</span><span class="dr-dnum">1/2</span></span><span class="dr-status is-empty">未提出</span></button>
+      <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow sun">日</span><span class="dr-dnum">1/3</span></span><span class="dr-status is-empty">未提出</span></button>
+      <div class="week-heading">第2週<span class="wh-range">（1/4〜1/10）</span></div>
+      <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow">月</span><span class="dr-dnum">1/4</span></span><span class="dr-status is-empty">未提出</span></button>
+      <button type="button" class="day-row"><span class="dr-date"><span class="dr-dow">火</span><span class="dr-dnum">1/5</span></span><span class="dr-status is-empty">未提出</span></button>
+    </div>
+    <div class="block-readonly" style="max-width:440px">
+      <div class="section-title" style="margin:0 0 12px"><span class="num">—</span><h2 style="font-size:16px">今期（読み取り専用）</h2><span class="sub">変更は店長へLINEで</span></div>
+      <div class="day-strip">
+        <div class="day-card has-shift"><span class="dow">月</span><span class="mnum"></span><span class="dnum">14</span><span class="mark">●</span></div>
+        <div class="day-card has-shift"><span class="dow">火</span><span class="mnum"></span><span class="dnum">15</span><span class="mark">●</span></div>
+        <div class="day-card has-off"><span class="dow">水</span><span class="mnum"></span><span class="dnum">16</span><span class="mark">休</span></div>
+        <div class="day-card"><span class="dow">木</span><span class="mnum"></span><span class="dnum">17</span><span class="mark"></span></div>
+        <div class="day-card"><span class="dow">金</span><span class="mnum"></span><span class="dnum">18</span><span class="mark"></span></div>
+        <div class="day-card sat"><span class="dow sat">土</span><span class="mnum"></span><span class="dnum">19</span><span class="mark"></span></div>
+        <div class="day-card sun"><span class="dow sun">日</span><span class="mnum"></span><span class="dnum">20</span><span class="mark"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 管理表 -->
+  <section class="section">
+    <div class="section-title"><span class="num">06</span><h2>管理表（7日×2タブ）</h2></div>
+    <p class="kit-note">14列は横幅に入らないため、ブロックを7日×2タブで表示（Q26）。氏名列は sticky。</p>
+    <div class="tab-bar" role="tablist">
+      <button type="button" class="tab-btn is-on" role="tab">第1週</button>
+      <button type="button" class="tab-btn" role="tab">第2週</button>
+    </div>
+    <div class="preview-wrap">
+      <table class="matrix admin-matrix">
+        <thead>
+          <tr>
+            <th class="name-col">氏名</th>
+            <th>月<span class="th-dow">12/28</span></th>
+            <th>火<span class="th-dow">12/29</span></th>
+            <th>水<span class="th-dow">12/30</span></th>
+            <th>木<span class="th-dow">12/31</span></th>
+            <th>金<span class="th-dow">1/1</span></th>
+            <th class="sat">土<span class="th-dow">1/2</span></th>
+            <th class="sun">日<span class="th-dow">1/3</span></th>
+            <th class="total-col">時數</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="name-col">スタッフ01</td>
+            <td class="confirmed">ランチ</td><td class="confirmed">早番</td><td class="off-confirmed">休み</td>
+            <td class="confirmed">遅番</td><td class="confirmed">ランチ</td><td class="confirmed">早番</td><td class="confirmed">ランチ</td>
+            <td class="total-col">34.0</td>
+          </tr>
+          <tr class="me">
+            <td class="name-col">スタッフ02<span class="me-mark">你</span></td>
+            <td class="new">早番</td><td class="overlap new">ランチ</td><td class="confirmed">早番</td>
+            <td class="off-confirmed">休み</td><td class="confirmed">遅番</td><td class="confirmed">ランチ</td><td class="confirmed">早番</td>
+            <td class="total-col">36.5</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 07 週プルダウン -->
+  <section class="section">
+    <div class="section-title"><span class="num">07</span><h2>週プルダウン（過去閲覧）</h2></div>
+    <p class="kit-note">下部の読み取り領域で、過去の週を7日単位のまま選ぶ（Q25）。</p>
+    <div class="select-wrap" style="max-width:220px">
+      <select>
+        <option>今週（12/14〜12/20）</option>
+        <option>先週（12/7〜12/13）</option>
+        <option>2週間前（11/30〜12/6）</option>
+      </select>
+    </div>
+  </section>
+
+  <!-- 08 重複提示 -->
+  <section class="section">
+    <div class="section-title"><span class="num">08</span><h2>重複提示（バンド別）</h2></div>
+    <p class="kit-note">同じ日に同じバンドを選んだ人を、バンドごとに分けて列挙する（Q39）。</p>
+    <div class="overlap-summary" style="max-width:440px">
+      <p class="ov-title"><span class="i i-users"></span>12/28（月）に重なりがあります</p>
+      <div class="ov-band-group">
+        <p class="ov-band-label">ランチ 10:00–15:00</p>
+        <div class="ov-row"><span class="ov-names"><b>スタッフ01</b>・<b>スタッフ03</b></span></div>
+      </div>
+      <div class="ov-band-group">
+        <p class="ov-band-label">早番 17:00–24:00</p>
+        <div class="ov-row"><span class="ov-names"><b>スタッフ02</b>・<b>スタッフ05</b></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 09 時數ランキング -->
+  <section class="section">
+    <div class="section-title"><span class="num">09</span><h2>本月時數ランキング</h2></div>
+    <div class="rank-list" style="max-width:440px">
+      <div class="rank-row me">
+        <span class="rank-no">1</span><span class="rank-name">スタッフ02</span>
+        <span class="rank-bar-wrap"><span class="rank-bar" style="width:100%"></span></span>
+        <span class="rank-hours">62.0</span>
+      </div>
+      <div class="rank-row">
+        <span class="rank-no">2</span><span class="rank-name">スタッフ01</span>
+        <span class="rank-bar-wrap"><span class="rank-bar" style="width:78%"></span></span>
+        <span class="rank-hours">48.5</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 薪資カード -->
+  <section class="section">
+    <div class="section-title"><span class="num">10</span><h2>薪資カード</h2></div>
+    <div class="hero-tile" style="max-width:360px">
+      <div class="hero-ring-wrap">
+        <svg class="hero-ring" viewBox="0 0 80 80">
+          <circle class="hero-ring-bg" cx="40" cy="40" r="32"></circle>
+          <circle class="hero-ring-fg" cx="40" cy="40" r="32" stroke-dasharray="201" stroke-dashoffset="60"></circle>
+        </svg>
+        <span class="hero-ring-pct">70%</span>
+      </div>
+      <div class="hero-text">
+        <span class="hero-label">本月の概算</span>
+        <span class="hero-amount"><b>24,800</b><span class="hero-unit">円</span></span>
+        <span class="hero-sub">時給1,200円 ×20.7時間</span>
+      </div>
+    </div>
+    <div class="note" style="max-width:360px">
+      <span class="i i-info"></span>概算です。正式な金額は給与明細をご確認ください。
+    </div>
+  </section>
+
+  <!-- 11 アイコン一覧 -->
+  <section class="section">
+    <div class="section-title"><span class="num">11</span><h2>アイコン一覧</h2></div>
+    <div class="kit-icon-grid">
+      <div class="kit-icon-cell"><span class="i i-prev"></span>prev</div>
+      <div class="kit-icon-cell"><span class="i i-next"></span>next</div>
+      <div class="kit-icon-cell"><span class="i i-link"></span>link</div>
+      <div class="kit-icon-cell"><span class="i i-tune"></span>tune</div>
+      <div class="kit-icon-cell"><span class="i i-x"></span>x</div>
+      <div class="kit-icon-cell"><span class="i i-plus"></span>plus</div>
+      <div class="kit-icon-cell"><span class="i i-alert"></span>alert</div>
+      <div class="kit-icon-cell"><span class="i i-info"></span>info</div>
+      <div class="kit-icon-cell"><span class="i i-check"></span>check</div>
+      <div class="kit-icon-cell"><span class="i i-users"></span>users</div>
+      <div class="kit-icon-cell"><span class="i i-repeat"></span>repeat</div>
+    </div>
+  </section>
+
+  <!-- 12 トースト・エラー -->
+  <section class="section">
+    <div class="section-title"><span class="num">12</span><h2>トースト・エラー</h2></div>
+    <p class="kit-note">固定配置の部品なので、ここでは静止プレビューとして置く（実際は画面中央／下端に出る）。</p>
+    <div class="kit-grid-2">
+      <div class="stamp-toast show kit-static-toast">提出済</div>
+      <div class="fatal-error kit-static-error" style="display:block;position:relative">エラー：（スマホでは開発者ツールが見えないため、画面にそのまま出す）</div>
+    </div>
+  </section>
+
+  <!-- 13 言語切替 -->
+  <section class="section">
+    <div class="section-title"><span class="num">13</span><h2>言語切替ボタン</h2></div>
+    <p class="kit-note">既定=日本語。右上に常設（本番では .noren の外側・上の帯に置く。.demo-badge との衝突を避けるため）。試算表・LINE通知文は対象外（日本語固定）。</p>
+    <div style="display:flex;gap:24px">
+      <div class="lang-switch"><button type="button" class="is-on">日本語</button><button type="button">中文</button></div>
+      <div class="lang-switch"><button type="button">日本語</button><button type="button" class="is-on">中文</button></div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  // キット内のデモ挙動のみ。本番ロジックは Phase 5 で app.js / admin.js に実装する。
+  document.querySelectorAll('[data-band-demo]').forEach(function (row) {
+    row.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('.band-btn');
+      if (!btn) return;
+      if (btn.dataset.band === 'off') {
+        row.querySelectorAll('.band-btn').forEach(function (b) { b.classList.remove('is-on'); });
+        btn.classList.add('is-on');
+      } else {
+        row.querySelector('[data-band="off"]').classList.remove('is-on');
+        btn.classList.toggle('is-on');
+      }
+    });
+  });
+  document.querySelectorAll('[data-lang-demo]').forEach(function (row) {
+    row.addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button');
+      if (!btn) return;
+      row.querySelectorAll('button').forEach(function (b) { b.classList.remove('is-on'); });
+      btn.classList.add('is-on');
+    });
+  });
+</script>
+
+</body>
+</html>

@@ -113,7 +113,7 @@ body.admin-body{ align-items:flex-start; }
 .admin-body .noren h1{ font-size:28px; line-height:36px; }
 
 /* ---------- タグ（管理員 / 示範 / LINE / 可提醒 … ぜんぶ同じ形） ---------- */
-.demo-badge,.admin-badge,.line-badge,.role-chip,.as-opener-badge,
+.demo-badge,.admin-badge,.line-badge,.role-chip,
 .remind-preview .rr-mention{
   display:inline-block; font-family:'Noto Sans TC', sans-serif;
   font-size:12px; line-height:16px; font-weight:500; letter-spacing:0;
@@ -339,59 +339,6 @@ table.admin-matrix th.total-col{ color:var(--board-ink-2); font-weight:400; }
 .sheet-link-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-top:12px; }
 .sheet-link-note{ font-size:13px; color:var(--ink-3); }
 
-/* ---------- AI 自動排班 ---------- */
-.as-draft-bar{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; }
-.as-draft-target{ font-family:'Noto Sans TC', sans-serif; font-size:13px; color:var(--ink-2); }
-.as-draft-actions{ display:flex; align-items:center; gap:16px; margin-top:16px; }
-
-/* 草案の表は1マスに時刻2つと「休」が入るので、読取専用の班表より広く取る。 */
-table.as-draft-table{ min-width:1100px; }
-table.as-draft-table .total-col{ width:88px; }
-table.as-draft-table td.as-draft-cell{ padding:4px 8px; vertical-align:middle; }
-.as-draft-block{ display:flex; flex-direction:column; align-items:center; gap:4px; }
-.as-draft-times{ display:flex; align-items:center; gap:2px; }
-.as-draft-time{
-  width:56px; background:var(--board-2); border:1px solid var(--board-rule);
-  border-radius:var(--r-tag); color:var(--board-ink);
-  font-family:'Noto Sans TC', sans-serif; font-size:12px;
-  font-variant-numeric:tabular-nums; text-align:center;
-  height:24px; line-height:16px; padding:0 4px;
-  appearance:none; -webkit-appearance:none; color-scheme:dark;
-}
-.as-draft-time:focus{ outline:2px solid var(--chili-on-board); outline-offset:1px; }
-.as-draft-off{
-  background:transparent; color:var(--board-ink-3);
-  border:1px solid var(--board-rule); border-radius:var(--r-tag);
-  font-family:'Noto Sans TC', sans-serif; font-size:12px; font-weight:500;
-  padding:2px 8px; cursor:pointer;
-  transition:background-color 140ms var(--ease), color 140ms var(--ease);
-}
-.as-draft-off:hover{ color:var(--board-ink); }
-/* 排休で確定している日。操作ではなく状態なので塗る。 */
-.as-draft-off.is-on{
-  background:rgba(91,122,150,.24); color:#c3d2df; border-color:transparent;
-}
-/* 開早担当の印。黄はこの役割にだけ使う。 */
-.as-opener-badge{
-  background:var(--today); color:#2b2007; font-weight:500; cursor:pointer;
-}
-
-.as-shortages{ margin-top:16px; display:flex; flex-direction:column; gap:4px; }
-.as-shortage-row,.as-shortage-ok{
-  display:flex; align-items:flex-start; gap:8px;
-  margin:0; font-size:13px; line-height:20px; font-weight:400;
-}
-.as-shortage-row{ color:var(--warn); }
-.as-shortage-ok{ color:var(--ok); }
-.as-shortage-row::before,.as-shortage-ok::before{
-  content:""; width:16px; height:16px; flex:0 0 16px; margin-top:2px;
-  background-color:currentColor;
-  -webkit-mask:var(--i) center / 16px 16px no-repeat;
-          mask:var(--i) center / 16px 16px no-repeat;
-}
-.as-shortage-row::before{ --i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
-.as-shortage-ok::before{ --i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
-
 /* ---------- 折りたたみ ---------- */
 .fold{
   background:var(--paper-2); border:1px solid var(--rule);
@@ -420,57 +367,6 @@ table.as-draft-table td.as-draft-cell{ padding:4px 8px; vertical-align:middle; }
 .fold-sub{ font-size:13px; color:var(--ink-3); }
 .fold-body{ padding:16px; border-top:1px solid var(--rule); }
 .fold-body .note{ margin-top:16px; }
-
-/* ---------- 設定の表 ---------- */
-.as-block{ margin-bottom:24px; }
-.as-block-title{ font-size:13px; font-weight:500; color:var(--ink-2); margin-bottom:8px; }
-/* 表のぶんだけの幅で持つ。余った紙を器にしない。 */
-.as-wrap{
-  background:var(--paper); border:1px solid var(--rule);
-  border-radius:var(--r-ctl); padding:8px; overflow-x:auto;
-  width:max-content; max-width:100%;
-}
-table.as-table{
-  border-collapse:collapse; font-family:'Noto Sans TC', sans-serif;
-  font-size:13px; color:var(--ink); white-space:nowrap;
-}
-table.as-table th,table.as-table td{ padding:4px 8px; border:none; text-align:center; }
-table.as-table tr + tr td{ border-top:1px solid var(--rule); }
-table.as-table th{
-  font-size:12px; line-height:16px; color:var(--ink-3); font-weight:400;
-  padding-bottom:8px;
-}
-table.as-table input:not([type="checkbox"]),table.as-table select{
-  appearance:none; -webkit-appearance:none;
-  background:var(--paper-2); border:1px solid var(--rule);
-  border-radius:var(--r-tag); padding:4px 8px; height:32px; line-height:20px;
-  font-family:'Noto Sans TC', sans-serif; font-size:13px; font-weight:400;
-  font-variant-numeric:tabular-nums;
-  color:var(--ink); text-align:center; width:100%;
-  transition:border-color 140ms var(--ease);
-}
-table.as-table input:focus,table.as-table select:focus{
-  outline:none; border-color:var(--chili);
-}
-table.as-table input[type="text"]{ width:48px; }
-table.as-table input[type="time"]{ width:80px; }
-table.as-table input.as-name,table.as-table input.as-note{ width:96px; text-align:left; }
-/* 一覧の「啟用」は列ぜんぶに並ぶので朱は使わない（朱は主操作だけ）。 */
-table.as-table input.as-enabled{
-  width:16px; height:16px; accent-color:var(--ink); cursor:pointer;
-}
-table.as-table .as-del{
-  display:inline-flex; align-items:center; justify-content:center;
-  width:28px; height:28px; border:none; background:transparent;
-  color:var(--ink-3); border-radius:var(--r-tag); cursor:pointer;
-  transition:color 140ms var(--ease), background-color 140ms var(--ease);
-}
-table.as-table .as-del:hover{ color:var(--chili); background:var(--chili-soft); }
-button.as-add{
-  display:inline-flex; align-items:center; gap:8px;
-  margin-top:8px; font-size:13px; text-decoration:none;
-}
-button.as-add:hover{ color:var(--chili-dark); }
 
 /* ---------- LINE 催繳・提交通知 ---------- */
 .remind-card{
@@ -896,6 +792,84 @@ table.pay-table tr.pay-total td{ color:var(--chili-on-board); font-weight:500; b
   padding:12px 16px calc(12px + env(safe-area-inset-bottom));
   word-break:break-word; white-space:pre-wrap;
 }
+
+/* ============================================================
+ * store-b 新規部品（Phase 4b）。固定3バンド＋休み対応。
+ * 既存の選択状態の作法を踏襲：3バンドは .preset.active と同じ ink 塗り、
+ * 休みだけ既存の意味色 --off で塗る（.off-btn.active と同じ考え）。
+ * 朱は新しい部品では使わない（主操作・最重要数字専用という既存の規律を守る）。
+ * ========================================================== */
+.band-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+.band-btn{
+  display:flex; flex-direction:column; gap:2px;
+  border:1px solid var(--rule); background:var(--paper-2); border-radius:var(--r-ctl);
+  padding:10px 12px; text-align:left; cursor:pointer;
+  font-family:'Noto Sans TC', sans-serif;
+  transition:background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+}
+.band-btn .b-name{ font-size:14px; font-weight:500; color:var(--ink); }
+.band-btn .b-time{
+  font-size:12px; color:var(--ink-2); font-variant-numeric:tabular-nums;
+}
+.band-btn.is-on{ background:var(--ink); border-color:var(--ink); }
+.band-btn.is-on .b-name,.band-btn.is-on .b-time{ color:var(--paper); }
+.band-btn.band-off.is-on{ background:var(--off); border-color:transparent; }
+.band-btn.band-off.is-on .b-name,.band-btn.band-off.is-on .b-time{ color:#fff; }
+/* 3バンド全選択（18時間）は拒否せず警告のみ。表示は既存の .note.is-warn を使う。 */
+
+/* ---------- 14日の縦リスト（編集領域） ---------- */
+/* 読み取り領域の .day-strip（7日・横並び）とは別の部品。
+   1日1行、タップで .sheet（班別トグル）を開く。 */
+.day-list{ display:flex; flex-direction:column; gap:4px; }
+.day-row{
+  display:flex; align-items:center; gap:12px; min-height:52px;
+  background:var(--paper-2); border:1px solid var(--rule); border-radius:var(--r-ctl);
+  padding:8px 12px; cursor:pointer; text-align:left; width:100%;
+  font-family:'Noto Sans TC', sans-serif;
+  transition:background-color 140ms var(--ease), border-color 140ms var(--ease);
+}
+.day-row:hover{ background:var(--paper); }
+.day-row .dr-date{ flex:0 0 72px; display:flex; flex-direction:column; }
+.day-row .dr-dow{ font-size:12px; color:var(--ink-3); }
+.day-row .dr-dow.sat{ color:var(--off); }
+.day-row .dr-dow.sun{ color:var(--chili); }
+.day-row .dr-dnum{ font-size:15px; font-weight:500; font-variant-numeric:tabular-nums; color:var(--ink); }
+.day-row .dr-status{ flex:1; font-size:13px; color:var(--ink-2); }
+.day-row .dr-status.is-empty{ color:var(--ink-3); }
+/* 休みは --off を文字色にすると地と4.5:1を割るため、他と同じ --ink-2 のまま
+   「休み」の文字そのもので伝える（色だけに頼らない、という既存の作法を踏襲）。 */
+.day-row.has-entry{ border-color:var(--rule-2); }
+.day-row.is-today{ box-shadow:inset 0 0 0 1px var(--today); }
+/* 第2週の見出し。飾りの区切りではなく節の見出しなので divider ではなく fold-title と揃える。 */
+.week-heading{
+  font-family:'Noto Serif TC', serif; font-size:15px; font-weight:600;
+  color:var(--ink); margin:20px 0 8px; padding-top:12px; border-top:1px solid var(--rule);
+}
+.week-heading:first-child{ margin-top:0; padding-top:0; border-top:none; }
+.week-heading .wh-range{ font-size:13px; font-weight:400; color:var(--ink-3); margin-left:8px; }
+
+/* ---------- ブロック読み取り領域（進行中＋過去） ---------- */
+.block-readonly{ margin-top:40px; padding-top:24px; border-top:1px solid var(--rule-2); }
+
+/* ---------- 重複提示（班別） ---------- */
+.ov-band-group + .ov-band-group{ margin-top:12px; }
+.ov-band-label{ font-size:12px; color:var(--ink-3); margin:0 0 4px; }
+
+/* ---------- 言語切替 ---------- */
+/* .noren 内に絶対配置すると示範バッジ（.demo-badge、同じ右上）と衝突するので、
+   .noren の外（上）に独立した帯として置く。 */
+.lang-bar{ display:flex; justify-content:flex-end; padding:8px 20px 0; }
+.admin-body .lang-bar{ padding:8px 32px 0; }
+.lang-switch{
+  display:inline-flex; border:1px solid var(--rule); border-radius:var(--r-tag); overflow:hidden;
+}
+.lang-switch button{
+  border:none; background:var(--paper-2); color:var(--ink-2); cursor:pointer;
+  font-family:'Noto Sans TC', sans-serif; font-size:12px; font-weight:500;
+  padding:4px 10px; min-height:36px; transition:background-color 140ms var(--ease), color 140ms var(--ease);
+}
+.lang-switch button + button{ border-left:1px solid var(--rule); }
+.lang-switch button.is-on{ background:var(--ink); color:var(--paper); }
 
 /* ---------- 画面が狭いとき ---------- */
 @media (max-width:720px){
