@@ -1466,8 +1466,10 @@ function cellValueToBands_(raw) {
 function parseShiftCell_(raw) {
   const t = String(raw == null ? '' : raw).trim();
   if (!t) return null;
-  if (t.indexOf('排休') === 0 || /day\s*off/i.test(t)) {
-    return { off: true, bands: [], text: '排休' };
+  // Q30: セルに書く正式な表記は「休み」。「排休」「day off」は後方互換として
+  // 寛容に読むだけで、表示（text）は常に正式表記「休み」に揃える。
+  if (t.indexOf('休み') === 0 || t.indexOf('排休') === 0 || /day\s*off/i.test(t)) {
+    return { off: true, bands: [], text: '休み' };
   }
   const bands = cellValueToBands_(t);
   if (!bands.length) return null;
@@ -4388,8 +4390,10 @@ function selfTest() {
     ]));
   // 最大の事故リスク：2つ目以降のバンドが時間計算から黙って消えること
   eq('複数バンドの合計分数（ランチ300＋早番420＝720分）', shiftMinutes_(multiBand), 720);
-  eq('排休は bands 空配列・off:true', JSON.stringify(parseShiftCell_('排休')),
-    JSON.stringify({ off: true, bands: [], text: '排休' }));
+  eq('休み（Q30の正式表記）は bands 空配列・off:true', JSON.stringify(parseShiftCell_('休み')),
+    JSON.stringify({ off: true, bands: [], text: '休み' }));
+  eq('排休（後方互換）も休み扱いになる', JSON.stringify(parseShiftCell_('排休')),
+    JSON.stringify({ off: true, bands: [], text: '休み' }));
 
   // --- 14日ブロック（Q18/Q23/Q27）：年またぎを必ず確かめる
   eq('BLOCK_ANCHOR は 2026-12-28', BLOCK_ANCHOR, '2026-12-28');

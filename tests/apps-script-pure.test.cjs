@@ -494,7 +494,10 @@ test('parseShiftCell_：複数バンド（2つ目以降が消えないことを�
 });
 
 test('parseShiftCell_：休み・空欄・読めない文字', () => {
-  eqDeep('排休', g.parseShiftCell_('排休'), { off: true, bands: [], text: '排休' });
+  // Q30: セルに書く正式な形は「休み」。「排休」「day off」は後方互換として
+  // 寛容に読むだけで、書き込み・表示の正は常に「休み」に揃える。
+  eqDeep('休み（Q30の正式表記）', g.parseShiftCell_('休み'), { off: true, bands: [], text: '休み' });
+  eqDeep('排休（後方互換）も休み扱いになる', g.parseShiftCell_('排休'), { off: true, bands: [], text: '休み' });
   eqDeep('day off（後方互換）', g.parseShiftCell_('day off').off, true);
   eqDeep('空欄は null', g.parseShiftCell_(''), null);
   eqDeep('null は null', g.parseShiftCell_(null), null);
