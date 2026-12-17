@@ -238,21 +238,21 @@ function ss_() {
   return __ss;
 }
 
-/** 依 (年, 月) 找出該月的排班分頁，找不到回傳 null */
+/**
+ * 依 (年, 月) 找出該月的排班分頁，找不到回傳 null。
+ *
+ * Q41: 分頁名は西暦4桁プレフィックス（`2027/1月排班班表`）固定。年なし
+ * （「1月排班班表」）や民國年（旧「115/1月排班班表」）は探さない——複数年を
+ * 1つの試算表に入れる以上、年のない名前は「どの年か」が常に曖昧になる。
+ */
+function monthSheetName_(year, month) { return year + '/' + month + '月排班班表'; }
+
 const __sheetCache = {};
 function monthSheet_(year, month) {
   const cacheKey = year + '-' + month;
   if (cacheKey in __sheetCache) return __sheetCache[cacheKey];
 
-  const candidateNames = [
-    month + '月排班班表',
-    toROC_(year) + '/' + month + '月排班班表',
-  ];
-  let sheet = null;
-  for (let i = 0; i < candidateNames.length; i++) {
-    const sh = ss_().getSheetByName(candidateNames[i]);
-    if (sh) { sheet = sh; break; }
-  }
+  const sheet = ss_().getSheetByName(monthSheetName_(year, month));
   __sheetCache[cacheKey] = sheet;
   return sheet;
 }
@@ -394,10 +394,9 @@ function allMonthSheets_() {
  * 排班分頁から「選べる月」を 'YYYY-MM' の新しい順で作る。
  * 員工頁の工時試算の月プルダウン用。
  *
- * 分頁名は「9月排班班表」と「115/9月排班班表」の 2 通りある
- * （monthSheet_ が両方を探しに行く）。年が書いていないほうは
- * 今年のものとして扱う —— 年を省いて運用している店には
- * 1 年ぶんしか無いという前提で、monthSheet_ の探索順とも揃う。
+ * Q37/Q41: 複数年を1つの試算表に入れるので、分頁名は必ず西暦4桁つき
+ * （「2027/9月排班班表」）。年のない名前は parseMonthSheetName_ が null を
+ * 返すので、ここでも自然に無視される（fail-fast）。
  */
 function availableMonths_() {
   const seen = {};
@@ -410,18 +409,16 @@ function availableMonths_() {
 
 /**
  * 分頁名を {year, month} に解く。排班分頁でなければ null。
- * 年が書いていないほう（「9月排班班表」）は今年として扱う
- * —— availableMonths_ / monthSheet_ の探索順と揃えた前提。
+ * Q41: 西暦4桁プレフィックス（「2027/9月排班班表」）だけを受理する。
+ * 年のない名前（「9月排班班表」）や民國年は **fail-fast で拒否**する
+ * ——「どの年のことか」を黙って推測しない。
  */
 function parseMonthSheetName_(name) {
-  const m = String(name).match(/^(?:(\d{2,3})\s*\/\s*)?(\d{1,2})\s*月排班班表\s*$/);
+  const m = String(name).match(/^(\d{4})\s*\/\s*(\d{1,2})\s*月排班班表\s*$/);
   if (!m) return null;
   const month = Number(m[2]);
   if (month < 1 || month > 12) return null;
-  return {
-    year: m[1] ? Number(m[1]) + 1911 : new Date().getFullYear(),
-    month: month,
-  };
+  return { year: Number(m[1]), month: month };
 }
 
 /** 員工名單的「主分頁」：優先用本月，否則用第一個有資料的排班分頁 */
@@ -668,14 +665,14 @@ function holidayTableStatus_() {
 /**
  * 見出し（2 行目＝星期）を (year, month) で書き直す。
  *
- * なぜ要るか：星期ラベルは createMonthSheet_ が分頁を作るときに一度だけ
- * 書く。分頁名「12月排班班表」には年が入らず、parseMonthSheetName_ /
- * monthSheet_ は年の無い名前を**今年**として扱うので、年を越すと去年の
- * 12月の分頁がそのまま今年の 12月として使われる。色（下の関数）は毎週
- * その年で塗り直されるのに、ラベルだけ去年のまま残る——これが
- * 「五・六が赤い（本当は六・日）」のように 1 日ずれて見える原因だった
- * （2025/12/1=月、2026/12/1=火）。ラベルと色は必ず同じ (year, month)
- * から出すこと。呼ぶのは refreshMonthHeader_ 経由で。
+ * Q41 で分頁名を西暦4桁プレフィックス必須にしたため、「去年の分頁名を
+ * 今年の分頁として使い回す」という事故経路（旧「12月排班班表」が年なしで
+ * parseMonthSheetName_ に今年として読まれていた）は無くなった——分頁名
+ * そのものに年が入るので別の分頁になる。それでも毎週（ensureUpcomingMonthSheets
+ * 経由）ラベルと色を同じ (year, month) から塗り直すのはやめない：祝日表
+ * （TW_HOLIDAYS_BY_YEAR）を後から足したときに既存分頁の色が追従するのは
+ * この再描画のおかげなので、ラベルと色は必ず同じ (year, month) から出すこと。
+ * 呼ぶのは refreshMonthHeader_ 経由で。
  *
  * **1 行目（日付）は絶対に書き換えない。** 以前はここで 1..月末を D 欄起点で
  * 置き直していたが、それが日付欄の位置を勝手に動かしてデータと食い違わせる
@@ -1090,9 +1087,12 @@ function hideEmailColumn() {
   return msg;
 }
 
-/** 建立單一月份分頁；已存在則回傳 null（不覆蓋既有資料） */
+/**
+ * 建立單一月份分頁；已存在則回傳 null（不覆蓋既有資料）。
+ * Q41: 分頁名は西暦4桁プレフィックス固定（monthSheetName_）。
+ */
 function createMonthSheet_(ss, year, month) {
-  const name = month + '月排班班表';
+  const name = monthSheetName_(year, month);
   if (ss.getSheetByName(name)) return null;
 
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -1879,11 +1879,15 @@ function dayShiftList_(dateStr) {
     .getRange(STAFF_START_ROW, loc.col, roster.length, 1)
     .getDisplayValues();
 
+  // 複数バンドの人は班ごとに別の行にする（1人が1日に2つ以上入っていても
+  // どちらも班表に出る。開始時刻で以下のソートにそのまま乗る）。
   const list = [];
   roster.forEach(function (person, i) {
     const shift = parseShiftCell_(colValues[i][0]);
     if (!shift || shift.off) return;
-    list.push({ name: person.name, role: person.role, start: shift.start, end: shift.end });
+    shift.bands.forEach(function (b) {
+      list.push({ name: person.name, role: person.role, start: b.start, end: b.end });
+    });
   });
 
   // 開始 → 終了の順。同じ時段は名簿の並びのまま（V8 の sort は安定）
@@ -3263,7 +3267,14 @@ function employeeWeek_(who, dates) {
  * `matches` は、その中から「自分と重なる」同僚だけを抜き出したもの
  * （前端でそのセルだけ標色するために使う。要約パネルもこれを見る）。
  *
- * 全員分と言っても、返すのは姓名・職稱・班別の文字だけ（Email は含まない）。
+ * 全員分と言っても、返すのは姓名・職稱・班別の文字・bands だけ（Email は
+ * 含まない）。bands を一緒に返すのは、前端が Q39 の「バンドごとに分けて
+ * 列挙」（ランチ：A, B／早番：C, D）をここから組み立てるため。
+ *
+ * Q39: 「重なる」の判定は時刻の区間演算ではなく**バンドIDの集合積**。
+ * 固定3バンドになったので、時刻が重なるかどうかではなく同じバンドを
+ * 選んでいるかどうかで判定する（id:null の時刻ペアは一致しようがないので
+ * 自然に matches から外れる）。
  *
  * 日ごとに独立しているので、1 日だけ書き換えたときはその日だけ計算し
  * 直せば足りる（submitShift がそのために使う）。列を 1 本読むだけなので、
@@ -3288,8 +3299,8 @@ function dayOverlapData_(who, dateStr) {
   }
   const myRaw = meIndex === -1 ? '' : (colValues[meIndex][0] || '');
   const myShift = parseShiftCell_(myRaw);
-  const myRange = (myShift && !myShift.off)
-    ? [toMin_(myShift.start), toMin_(myShift.end)]
+  const myBandIds = (myShift && !myShift.off)
+    ? myShift.bands.map(function (b) { return b.id; }).filter(Boolean)
     : null;
 
   const all = [];
@@ -3297,10 +3308,12 @@ function dayOverlapData_(who, dateStr) {
   roster.forEach(function (person, i) {
     if (person.name === who.name) return;
     const shift = parseShiftCell_(colValues[i][0]);
-    all.push({ name: person.name, role: person.role, text: shift ? shift.text : '' });
-    if (myRange && shift && !shift.off &&
-        rangesOverlap_(myRange, [toMin_(shift.start), toMin_(shift.end)])) {
-      matches.push({ name: person.name, role: person.role, text: shift.text });
+    const bands = shift ? shift.bands : [];
+    all.push({ name: person.name, role: person.role, text: shift ? shift.text : '', bands: bands });
+    const sharesBand = myBandIds && !!shift && !shift.off &&
+      bands.some(function (b) { return b.id && myBandIds.indexOf(b.id) !== -1; });
+    if (sharesBand) {
+      matches.push({ name: person.name, role: person.role, text: shift.text, bands: bands });
     }
   });
   return { mine: myRaw, matches: matches, all: all };
@@ -3531,7 +3544,7 @@ function confirmedMonthEntries_(sheet, name, throughDay) {
     if (!shift || shift.off) continue;
     const mins = shiftMinutes_(shift);
     if (mins <= 0) continue;
-    entries.push({ day: day, start: shift.start, end: shift.end, minutes: mins });
+    entries.push({ day: day, bands: shift.bands, minutes: mins });
   }
   return entries;
 }
@@ -3869,7 +3882,7 @@ function paySimData_(who, p) {
   }
 
   out.entries = raw.map(function (e) {
-    return { date: month + '-' + pad2_(e.day), day: e.day, start: e.start, end: e.end, minutes: e.minutes };
+    return { date: month + '-' + pad2_(e.day), day: e.day, bands: e.bands, minutes: e.minutes };
   });
   out.minutes = out.entries.reduce(function (sum, e) { return sum + e.minutes; }, 0);
   out.days = out.entries.length;

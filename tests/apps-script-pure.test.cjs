@@ -28,7 +28,17 @@ function loadGas() {
     // __setFakeSpreadsheet() / __props で中身を入れる。
     let __fakeSS = null;
     const SpreadsheetApp = { flush() {}, getActiveSpreadsheet: () => __fakeSS, openById: () => __fakeSS };
-    function __setFakeSpreadsheet(ss) { __fakeSS = ss; }
+    // ss_() は一度引いたら __ss にキャッシュして二度と引き直さない（container-bound
+    // script の前提では正しい）。テストが差し替えるたびにここで __ss と
+    // monthSheet_/headerRow_/getRoster_ のキャッシュも一緒に捨てないと、
+    // 前のテストの分頁が次のテストにも見え続けてしまう。
+    function __setFakeSpreadsheet(ss) {
+      __fakeSS = ss;
+      __ss = null;
+      Object.keys(__sheetCache).forEach(function (k) { delete __sheetCache[k]; });
+      Object.keys(__headerCache).forEach(function (k) { delete __headerCache[k]; });
+      Object.keys(__rosterCache).forEach(function (k) { delete __rosterCache[k]; });
+    }
     const __props = {};
     const PropertiesService = { getScriptProperties: () => ({
       getProperty: (k) => (k in __props ? __props[k] : null),
@@ -64,6 +74,7 @@ function loadGas() {
     'SHIFT_BANDS', 'bandsToCellValue_', 'cellValueToBands_',
     'BLOCK_ANCHOR', 'blockIndexOf_', 'blockDatesOf_',
     'monthSheet_', 'createMonthSheet_', 'parseMonthSheetName_',
+    'dayShiftList_', 'dayOverlapData_', 'monthMinutesByPerson_', 'confirmedMonthEntries_',
     // 見出しの土日・祝日の色（データ行には付けない）まわり
     'taiwanHolidayRead_', 'holidayTableStatus_', 'refreshHeaderWeekendHolidayColors_',
     'refreshMonthHeader_', 'clearOldWeekendBg_', 'HEADER_BG',
@@ -546,4 +557,138 @@ test('blockIndexOf_ と blockDatesOf_ は往復する', () => {
   dates.forEach(function (iso) {
     assert.equal(g.blockIndexOf_(iso), 3, iso + ' はブロック3のはず');
   });
+});
+
+/* ------------------------------------------------------------
+ * 名簿＋日付欄を持つ分頁のふり（Q48 未実施なので A=職稱/B=姓名/C=Email のまま）。
+ * monthSheet_ 経由で locateDate_ が見つけられるよう __setFakeSpreadsheet に登録する。
+ * __sheetCache 等は g 全体で使い回しなので、テストごとに別の (year, month) /
+ * 分頁名を使ってキャッシュ衝突を避ける。
+ * ---------------------------------------------------------- */
+function fakeMonthSheet(name, daysInMonth, people) {
+  const header = ['職稱', '姓名', 'Email'];
+  for (let d = 1; d <= daysInMonth; d++) header.push(d);
+
+  function cellAt(row, col) {
+    if (row === 1) return header[col - 1];
+    if (row === 2) return '';
+    const person = people[row - STAFF_START_ROW_];
+    if (!person) return '';
+    if (col === 2) return person.name;
+    if (col <= 3) return '';
+    const day = col - 3;
+    return (person.cells && person.cells[day]) || '';
+  }
+  function colorAt(row, col) {
+    const person = people[row - STAFF_START_ROW_];
+    if (!person || col <= 3) return '#ffffff';
+    const day = col - 3;
+    return (person.colors && person.colors[day]) || '#ffffff';
+  }
+  function slice(row, col, numRows, numCols, fn) {
+    const out = [];
+    for (let r = 0; r < numRows; r++) {
+      const line = [];
+      for (let c = 0; c < numCols; c++) line.push(fn(row + r, col + c));
+      out.push(line);
+    }
+    return out;
+  }
+
+  return {
+    getName: () => name,
+    getLastRow: () => STAFF_START_ROW_ - 1 + people.length,
+    getLastColumn: () => header.length,
+    getRange(row, col, numRows, numCols) {
+      numRows = numRows || 1; numCols = numCols || 1;
+      return {
+        getValues: () => slice(row, col, numRows, numCols, cellAt),
+        getDisplayValues: () => slice(row, col, numRows, numCols, cellAt),
+        getDisplayValue: () => cellAt(row, col),
+        getBackgrounds: () => slice(row, col, numRows, numCols, colorAt),
+      };
+    },
+  };
+}
+const STAFF_START_ROW_ = 3;   // Code.gs の STAFF_START_ROW と同じ値（直接は export していない）
+
+function fakeSpreadsheetWithSheet(sheet) {
+  return { getSheetByName: (nm) => (nm === sheet.getName() ? sheet : null), getSheets: () => [sheet] };
+}
+
+/* ------------------------------------------------------------
+ * dayShiftList_：複数バンドは1人が複数行になる（2つ目以降が消えない）
+ * ---------------------------------------------------------- */
+
+test('dayShiftList_：複数バンドの人は開始時刻ごとに別の行として出る', () => {
+  const sheet = fakeMonthSheet('2027/3月排班班表', 5, [
+    { name: '王大明', cells: { 2: '10:00\n15:00\n17:00\n24:00' } },  // ランチ＋早番
+    { name: '李小華', cells: { 2: '17:00\n24:00' } },                  // 早番のみ
+    { name: '張小龍', cells: { 2: '排休' } },
+  ]);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
+
+  const list = g.dayShiftList_('2027-03-02');
+  eqDeep('排休は除外して3人ぶんにならない', list.length, 3);
+  // 同じ時段（17:00-24:00）はソートが安定なので、名簿・バンドを読んだ順
+  // （王大明の2つ目のバンド → 李小華）がそのまま残る。
+  eqDeep('開始時刻の早い順', list.map((p) => p.name + ' ' + p.start + '-' + p.end), [
+    '王大明 10:00-15:00',
+    '王大明 17:00-24:00',
+    '李小華 17:00-24:00',
+  ]);
+});
+
+/* ------------------------------------------------------------
+ * dayOverlapData_：バンドIDの集合積（rangesOverlap_ の時間区間演算を置換）
+ * ---------------------------------------------------------- */
+
+test('dayOverlapData_：2つ目のバンド（早番）だけが重なる同僚も matches に入る', () => {
+  const sheet = fakeMonthSheet('2027/4月排班班表', 5, [
+    { name: '本人', cells: { 2: '10:00\n15:00\n17:00\n24:00' } },  // ランチ＋早番
+    { name: '早番だけ同じ', cells: { 2: '17:00\n24:00' } },          // 早番のみ→一致
+    { name: 'ランチだけ同じ', cells: { 2: '10:00\n15:00' } },        // ランチのみ→一致
+    { name: '遅番は重ならない', cells: { 2: '00:00\n06:00' } },      // 一致しない
+    { name: '排休の人', cells: { 2: '排休' } },
+  ]);
+  g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
+
+  const day = g.dayOverlapData_({ name: '本人' }, '2027-04-02');
+  const matchNames = day.matches.map((m) => m.name).sort();
+  eqDeep('早番一致・ランチ一致の2人だけが matches',
+    matchNames, ['ランチだけ同じ', '早番だけ同じ'].sort());
+  eqDeep('all には排休の人も含めて4人（自分を除く）', day.all.length, 4);
+});
+
+/* ------------------------------------------------------------
+ * confirmedMonthEntries_ / monthMinutesByPerson_：
+ * 複数バンドの合計分数が消えないことを、試算表を経由した経路でも固定する
+ * ---------------------------------------------------------- */
+
+test('confirmedMonthEntries_：確定日の複数バンドが bands として残り、分数も合計される', () => {
+  const sheet = fakeMonthSheet('2027/5月排班班表', 3, [
+    {
+      name: '本人',
+      cells: { 1: '10:00\n15:00\n17:00\n24:00', 2: '排休', 3: '00:00\n06:00' },
+      colors: { 1: '#ffe599', 2: '#d9d9d9', 3: '#ffffff' },  // 3日目は未確定（色なし）
+    },
+  ]);
+  const entries = g.confirmedMonthEntries_(sheet, '本人', 3);
+  eqDeep('確定した1日ぶんだけ（排休・未確定は除く）', entries.length, 1);
+  eqDeep('bands に2件とも残る', entries[0].bands, [
+    { id: 'lunch', start: '10:00', end: '15:00' },
+    { id: 'early', start: '17:00', end: '24:00' },
+  ]);
+  eqDeep('分数は合計720分（300+420）', entries[0].minutes, 720);
+});
+
+test('monthMinutesByPerson_：月内の複数バンド日を合計しても2つ目が消えない', () => {
+  const sheet = fakeMonthSheet('2027/6月排班班表', 3, [
+    { name: '本人', cells: { 1: '10:00\n15:00\n17:00\n24:00', 2: '10:00\n15:00', 3: '排休' } },
+  ]);
+  const rows = g.monthMinutesByPerson_(sheet, 3);
+  // 1日目=720分（ランチ+早番）、2日目=300分（ランチのみ）、3日目=排休で0
+  eqDeep('合計1020分（2つ目のバンドが消えていたら720分で止まる）', rows[0].minutes, 1020);
+  eqDeep('出勤日数は2日', rows[0].days, 2);
+  eqDeep('排休は1日', rows[0].offDays, 1);
 });
