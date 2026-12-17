@@ -7,7 +7,6 @@ const path = require('node:path');
  * Apps Script 側（apps-script/*.gs）の「試算表を触らない関数」を node で確かめる。
  *
  * なぜ必要か：この層は SpreadsheetApp / LockService / PropertiesService に
- * なぜ必要か：この層は SpreadsheetApp / LockService / PropertiesService に
  * 結合しているので丸ごとはテストできないが、見出しの日付欄の解決・祝日表・
  * 外部検証のブレーカーは純関数なのでここで確かめられる。
  *
