@@ -170,27 +170,28 @@
       return sum + (mins > 0 ? mins : 0);
     }, 0);
   }
-  /**
-   * 確定シフト（confirmedWeekData_ の text。bands を持たず、同じ時刻そのまま形式）
-   * を同じラベル表記に揃える。parseServerValue は時刻ペアをセパレータ無関係に
-   * 拾えるので、そのまま通せば流用できる（休み等、時刻が無い文字列はそのまま返す）。
-   */
-  function relabelConfirmedText(text) {
-    const parsed = parseServerValue(text);
-    return (parsed && !parsed.off) ? parsed.text : text;
-  }
   /** "10:00" → "10"（分が00のときだけ省略。狭い場所向けの短縮表記） */
   function shortHour(hhmm) {
     return hhmm.endsWith(':00') ? hhmm.slice(0, -3) : hhmm;
   }
   /**
-   * 01（次期編集の日付カード）・02（班表反映預覽）はバンド名（ランチ・早番）
-   * ではなく時刻で表示する（ユーザー指示）。休み・未提出はここでは扱わない
-   * （呼び出し側で別に出す）。
+   * 01（次期編集の日付カード）・02（班表反映預覽）・03（本期班表）は
+   * バンド名（ランチ・早番）ではなく時刻で表示する（ユーザー指示）。
+   * 休み・未提出はここでは扱わない（呼び出し側で別に出す）。
    */
   function bandsTimeLabel(bands) {
     if (!bands || !bands.length) return '';
     return bands.map(function (b) { return shortHour(b.start) + '-' + shortHour(b.end); }).join('・');
+  }
+  /**
+   * 確定シフト（confirmedWeekData_ の text。bands を持たず、同じ時刻そのまま形式）
+   * を時刻表記に揃える。parseServerValue は時刻ペアをセパレータ無関係に拾えるので、
+   * そのまま通して bands を取り出せば流用できる（休み等、時刻が無い文字列は
+   * そのまま返す——e.status==='off' は呼び出し側で別扱いなのでここには来ない）。
+   */
+  function relabelConfirmedTime(text) {
+    const parsed = parseServerValue(text);
+    return (parsed && !parsed.off) ? bandsTimeLabel(parsed.bands) : text;
   }
 
   /* ---------------- dom shortcuts ---------------- */
@@ -836,9 +837,14 @@
         const key = ymd(d);
         data[key] = {};
         Object.keys(DEMO_PATTERNS).forEach(function (name) {
-          const v = parseServerValue(DEMO_PATTERNS[name][i % DEMO_PATTERNS[name].length]);
+          const raw = DEMO_PATTERNS[name][i % DEMO_PATTERNS[name].length];
+          const v = parseServerValue(raw);
           if (!v) return;
-          data[key][name] = v.off ? { status: 'off', text: '休' } : { status: 'confirmed', text: v.text };
+          // text は raw（時刻そのまま）を渡す——real モードの confirmedWeekData_ も
+          // 同じ時刻そのまま形式なので、relabelConfirmedTime が両モードとも
+          // 同じように時刻へ変換できる（v.text だとバンド名になってしまい、
+          // 時刻抽出できなくなる）。
+          data[key][name] = v.off ? { status: 'off', text: '休' } : { status: 'confirmed', text: raw };
         });
       });
       state.confirmed = {
@@ -887,7 +893,7 @@
         const today_ = k === todayKey ? ' today' : '';
         if (!e) cells += `<td class="${today_.trim()}">　</td>`;
         else if (e.status === 'off') cells += `<td class="off-confirmed${today_}">休</td>`;
-        else cells += `<td class="confirmed${today_}">${esc(relabelConfirmedText(e.text))}</td>`;
+        else cells += `<td class="confirmed${today_}">${esc(relabelConfirmedTime(e.text))}</td>`;
       });
       tr.innerHTML = cells;
       table.appendChild(tr);
