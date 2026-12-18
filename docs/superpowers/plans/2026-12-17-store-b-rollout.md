@@ -201,7 +201,10 @@ Chrome のスクリーンショットには頼らない（30秒タイムアウ�
 3. `docs/LINE-REMINDER.md` を2週ブロック運用に合わせて更新（`{{` を書かない。
    過去に Pages のビルドが落ちてサイト配信が2週間止まった実績あり → `npm run check` を push 前に必ず実行）
 
-### Phase 9 — Figma 書き出し
+### Phase 9 — Figma 書き出し（2026-12-18 スキップ決定）
+
+> **ユーザー決定：UIは既存の実装（Phase 4〜5 で作った画面）をそのまま使うことにしたため、
+> Figma への書き出しは不要。Phase 9 は実施しない。** 以下は当初の計画メモとして残す。
 
 1. `tools/inline-for-figma.mjs`（`npm run figma:export`）— CSS をインライン化し、
    フォント（ムードボードで選んだ書体）を base64 で埋め込んだ**自己完結HTML**を生成。
