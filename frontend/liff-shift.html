@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=DotGothic16&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261218a">
+<link rel="stylesheet" href="css/style.css?v=20261218b">
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <script>
 /* LINE から開いた版だと app.js に伝える。Google 用のゲート画面を持たない
@@ -135,26 +135,36 @@ window.APP_AUTH_MODE = 'liff';
 
     <div class="tab-panel" id="tabShift">
 
-    <!-- 今週の確定シフト（試算表のセルに色が付いたものだけ。表示のみ） -->
+    <!-- Q29/Q38: 讀取領域＝進行中ブロック（14日）確定シフト（試算表のセルに色が付いたものだけ。表示のみ） -->
     <div class="section">
-      <div class="section-title"><span class="num">01</span><h2>本週班表</h2><span class="sub" id="thisWeekRange"></span></div>
-      <div class="preview-wrap" id="thisWeekWrap"><table class="matrix" id="thisWeekTable"></table></div>
+      <div class="section-title"><span class="num">01</span><h2>本期班表</h2><span class="sub" id="thisWeekRange"></span></div>
+      <div class="preview-wrap" id="thisWeekWrap">
+        <div class="week-heading" id="thisWeekHead1"></div>
+        <table class="matrix" id="thisWeekTable1"></table>
+        <div class="week-heading" id="thisWeekHead2"></div>
+        <table class="matrix" id="thisWeekTable2"></table>
+      </div>
       <p class="this-week-empty" id="thisWeekEmpty" style="display:none;"></p>
     </div>
 
-    <!-- STEP 1: next week Mon-Sun picker -->
+    <!-- Q28/Q38: 編集領域＝次期ブロック（14日、縦リスト。タブにしない） -->
     <div class="section">
-      <div class="section-title"><span class="num">02</span><h2>點選下週希望上班的日期</h2></div>
+      <div class="section-title"><span class="num">02</span><h2>點選次期希望上班的日子</h2></div>
       <p class="week-note" id="weekNote"></p>
-      <button class="btn-copy-week" id="copyLastWeekBtn"><span class="i i-repeat" aria-hidden="true"></span>套用上週的班表</button>
+      <button class="btn-copy-week" id="copyLastBlockBtn"><span class="i i-repeat" aria-hidden="true"></span>套用前期的班表</button>
       <p class="copy-week-hint">只會填還空著的日子，已經填好的不會被改掉。</p>
-      <div class="day-strip" id="dayStrip"></div>
+      <div class="day-list" id="dayList"></div>
     </div>
 
     <!-- STEP 2: preview（自己 + 全體同事，重疊的時段會標色） -->
     <div class="section">
-      <div class="section-title"><span class="num">03</span><h2>班表反映預覽</h2><span class="sub">顯示全員本週班表，與你重疊的時段會標色</span></div>
-      <div class="preview-wrap"><table class="matrix" id="matrixTable"></table></div>
+      <div class="section-title"><span class="num">03</span><h2>班表反映預覽</h2><span class="sub">顯示全員次期班表，與你重疊的時段會標色</span></div>
+      <div class="preview-wrap">
+        <div class="week-heading" id="matrixHead1"></div>
+        <table class="matrix" id="matrixTable1"></table>
+        <div class="week-heading" id="matrixHead2"></div>
+        <table class="matrix" id="matrixTable2"></table>
+      </div>
       <div class="overlap-summary" id="overlapSummary"></div>
     </div>
 
@@ -289,23 +299,14 @@ window.APP_AUTH_MODE = 'liff';
 <div class="sheet" id="sheet">
   <div class="grabber"></div>
   <h3 id="sheetDate">8月31日（一）</h3>
-  <p class="sheet-sub">請選擇班別，或選擇排休</p>
+  <p class="sheet-sub">請選擇班別（可複選），或選擇休み</p>
 
-  <div class="preset-grid" id="presetGrid"></div>
-  <div class="divider-label">或自訂時間</div>
-  <div class="time-row">
-    <div class="time-field" id="startField">
-      <label>上班時間</label>
-      <select id="startSelect"></select>
-    </div>
-    <div class="time-field" id="endField">
-      <label>下班時間</label>
-      <select id="endSelect"></select>
-    </div>
-  </div>
-  <p class="range-hint" id="rangeHint"></p>
+  <div class="band-grid" id="bandGrid"></div>
+  <p class="note is-warn" id="bandWarnNote" hidden>
+    <span class="i i-alert" aria-hidden="true"></span>
+    3バンドすべてを選ぶと18時間になります。提出はできます。
+  </p>
 
-  <button class="off-btn" id="offBtn">排休（這天不上班）</button>
   <div class="sheet-actions">
     <button class="btn-clear" id="clearBtn">刪除這天</button>
     <button class="btn-ok" id="okBtn">確認設定</button>
@@ -314,10 +315,10 @@ window.APP_AUTH_MODE = 'liff';
 
 <div class="stamp-toast" id="stampToast">已送出</div>
 
-<script src="js/config.js?v=20261203d"></script>
-<script src="js/demo-data.js?v=20261203d"></script>
-<script src="js/auth.js?v=20261203d"></script>
-<script src="js/pay-sim.js?v=20261203d"></script>
-<script src="js/app.js?v=20261203d"></script>
+<script src="js/config.js?v=20261218b"></script>
+<script src="js/demo-data.js?v=20261218b"></script>
+<script src="js/auth.js?v=20261218b"></script>
+<script src="js/pay-sim.js?v=20261218b"></script>
+<script src="js/app.js?v=20261218b"></script>
 </body>
 </html>

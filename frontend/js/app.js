@@ -9,20 +9,20 @@
 (async function () {
   const DOW_ZH = ['日', '一', '二', '三', '四', '五', '六'];
 
-  // preset shift templates. end:null means "use that day's closing bound"
-  const PRESET_DEFS = [
-    { key: 'morning', name: '早班', start: '10:30', end: '15:30' },
-    { key: 'midlate', name: '下午晚班', start: '15:30', end: null },
-    { key: 'late', name: '晚班', start: '17:30', end: null },
-    { key: 'full', name: '全班', start: '10:30', end: null },
-  ];
+  // Q19: 固定3バンド（宣言順＝ランチ→早番→遅番）。Q15: 表示名は日本語固定。
+  // 時刻は bootstrap の shiftBands（state.shiftBands）が届いたらそちらを使う
+  // （Code.gs の SHIFT_BANDS と同期ズレが起きないように）。これはデモモード・
+  // bootstrap 到着前の初期値としてだけ使う控え。
+  const BAND_IDS = ['lunch', 'early', 'late'];
+  const BAND_LABEL = { lunch: 'ランチ', early: '早番', late: '遅番' };
+  const DEFAULT_SHIFT_BANDS = { lunch: ['10:00', '15:00'], early: ['17:00', '24:00'], late: ['00:00', '06:00'] };
 
   const state = {
     me: null,        // {name, role, email}
-    days: [],        // 7 Date objects: next week's Mon..Sun
-    requests: {},    // "YYYY-MM-DD" -> {off, text, raw}  (= server-confirmed state)
-    overlaps: {},    // "YYYY-MM-DD" -> [{name, role, text}]  (= 與自己重疊的同事，標色用)
-    all: {},         // "YYYY-MM-DD" -> [{name, role, text}]  (= 同事全員當天的班別)
+    days: [],        // 14 Date objects: 次期ブロック（編集対象。Q18/Q38）
+    requests: {},    // "YYYY-MM-DD" -> {off, bands:[{id,start,end}], text}  (= 自己申告の現在値)
+    overlaps: {},    // "YYYY-MM-DD" -> [{name, role, text, bands}]  (= 與自己重疊的同事，標色用)
+    all: {},         // "YYYY-MM-DD" -> [{name, role, text, bands}]  (= 同事全員當天的班別)
     roster: [],      // [{name, role}]  (= 同事名單，矩陣的行)
     weekErrors: {},  // "YYYY-MM-DD" -> error code
     month: null,     // {hours, days, offDays, month, note, availableMonths}
@@ -32,12 +32,15 @@
     weekChoice: 'next',  // 右のプルダウン。'next' かその週の月曜 'YYYY-MM-DD'
     weekStats: {},       // weekChoice -> {hours, days, offDays}（取得済みの週）
     openDate: null,
+    sheetSelection: { bandIds: [], off: false },  // 開いているボトムシートの編集中の選択
     saving: false,
     signingIn: false,  // 登入流程進行中（避免重複觸發）
     isAdmin: false,    // 管理員兼員工（店長）のとき true
     canOpenAdmin: false,  // LIFF 版で管理頁への導線を出すか（権限ではない）
-    thisDays: [],      // 7 Date objects: this week's Mon..Sun
-    confirmed: null,   // {roster, data:{date:{name:{status,text}}}}  本週の確定シフト（色付きセルのみ）
+    thisDays: [],      // 14 Date objects: 今期ブロック（読み取り専用。Q38）
+    shiftBands: null,  // bootstrap から届く SHIFT_BANDS（{lunch:[start,end], early:[...], late:[...]})
+    block: null,       // bootstrap から届く block（{current:{dates,...}, next:{dates,...}})
+    confirmed: null,   // {roster, data:{date:{name:{status,text}}}}  今期ブロックの確定シフト（色付きセルのみ）
     confirmedError: '',
     preload: null,     // bootstrap で 1 回にまとめて届いた週/月のデータ
     paySim: null,      // getPaySim の応答（§5 の形。eligible:false なら対象外）
@@ -48,28 +51,58 @@
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const dow = today.getDay(); // 0=Sun..6=Sat
-  const diffFromMonday = dow === 0 ? 6 : dow - 1; // days since this week's Monday
-  const thisMonday = new Date(today);
-  thisMonday.setDate(today.getDate() - diffFromMonday);
-  const nextMonday = new Date(thisMonday);
-  nextMonday.setDate(thisMonday.getDate() + 7);
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(nextMonday);
-    d.setDate(nextMonday.getDate() + i);
-    state.days.push(d);
-    const t = new Date(thisMonday);
-    t.setDate(thisMonday.getDate() + i);
-    state.thisDays.push(t);
-  }
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
   function ymd(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
-  // 金・土だけ 22:00 閉店、ほかの曜日は 21:30（店長の指定）。Friday=5 / Saturday=6。
-  function dayMax(d) { const w = d.getDay(); return (w === 5 || w === 6) ? '22:00' : '21:30'; }
   function toMin(str) { const [h, m] = str.split(':').map(Number); return h * 60 + m; }
-  function toStr(min) { const h = Math.floor(min / 60), m = min % 60; return pad(h) + ':' + pad(m); }
   function fmtMD(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
+
+  /** 任意日数ぶんの連続する Date 配列（start を含む count 日） */
+  function daysFrom(start, count) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      out.push(d);
+    }
+    return out;
+  }
+
+  /**
+   * デモモード用の block（bootstrap の block 相当）。実サーバーの
+   * BLOCK_ANCHOR（Code.gs）をここに複製する必要は無い——デモはどの
+   * 試算表とも同期しないので、「今週月曜」を仮の基準に14日×2ブロックを
+   * 作れば足りる。
+   */
+  function demoBlockInfo() {
+    const dowNow = today.getDay();
+    const thisMonday = new Date(today);
+    thisMonday.setDate(today.getDate() - (dowNow === 0 ? 6 : dowNow - 1));
+    const nextStart = new Date(thisMonday);
+    nextStart.setDate(thisMonday.getDate() + 14);
+    return {
+      current: { dates: daysFrom(thisMonday, 14).map(ymd) },
+      next: { dates: daysFrom(nextStart, 14).map(ymd) },
+    };
+  }
+
+  /** bootstrap／デモの block（{current:{dates},next:{dates}}）を state に反映する */
+  function applyBlock(block) {
+    state.block = block;
+    state.days = block.next.dates.map(fromYmd);
+    state.thisDays = block.current.dates.map(fromYmd);
+  }
+
+  /** bootstrap 応答の shiftBands/block を state に反映する（legacy応答・非員工では無い） */
+  function applyBootstrapBlock(boot) {
+    if (!boot || boot.legacy) return;
+    if (boot.shiftBands) state.shiftBands = boot.shiftBands;
+    if (boot.block) applyBlock(boot.block);
+  }
+
+  /** 表示用のバンド時刻（bootstrap 未到着時は DEFAULT_SHIFT_BANDS を控えとして使う） */
+  function shiftBandsForDisplay() { return state.shiftBands || DEFAULT_SHIFT_BANDS; }
+
   /**
    * 試算表から来た文字をそのまま innerHTML に差し込まないための逃がし。
    * セルの中身は時刻に読めなければ原文のまま届く仕様なので（「公休」など）、
@@ -79,11 +112,6 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-  function timeOptions(maxStr) {
-    const arr = []; const max = toMin(maxStr);
-    for (let t = toMin('10:30'); t <= max; t += 30) arr.push(toStr(t));
-    return arr;
   }
   function mapRoleCls(role) {
     role = role || '';
@@ -239,6 +267,8 @@
       if (badge) badge.style.display = 'inline-block';
       showBanner('warn', '尚未設定後端／Google 登入，目前為示範模式');
       state.me = { name: DEMO_ME.name, role: DEMO_ME.role, email: DEMO_ME.email };
+      state.shiftBands = DEFAULT_SHIFT_BANDS;
+      applyBlock(demoBlockInfo());
       await enterApp();
       return;
     }
@@ -372,6 +402,7 @@
     const who = boot.who;
     // 1 回で届いたぶんは enterApp で再取得しない
     state.preload = boot.legacy ? null : { week: boot.week, month: boot.month, confirmed: boot.confirmed, ranking: boot.ranking, paySim: boot.paySim };
+    applyBootstrapBlock(boot);
     setAuthBusy(false);
     if (!who.ok) {
       // LIFF 版には戻る先のログイン画面が無いので、バナーで再試行させる
@@ -511,6 +542,7 @@
       state.lineLinked = !!boot.who.lineLinked;
       state.canOpenAdmin = !!boot.who.canOpenAdmin;
       state.preload = boot.legacy ? null : { week: boot.week, month: boot.month, confirmed: boot.confirmed, ranking: boot.ranking, paySim: boot.paySim };
+      applyBootstrapBlock(boot);
     }
 
     await enterApp();
@@ -543,7 +575,7 @@
     renderLineRow();
 
     $('weekNote').innerHTML =
-      `開放申請下週班表：<b>${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[6])}（日）</b>`;
+      `開放申請下期班表（連續14天）：<b>${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[13])}（日）</b>`;
 
     showOnly(appMain);
 
@@ -640,42 +672,38 @@
     renderLineRow();
   });
 
-  /* ---------------- 套用上週的班表 ----------------
-   * 毎週ほぼ同じ人には「先週と同じ」が一番速い。上週（＝いま進行中の週）
-   * の自分の内容を、下週の**まだ空いている日**にだけ複製する。
+  /* ---------------- 套用前期的班表 ----------------
+   * 毎回ほぼ同じ人には「前期と同じ」が一番速い。前期（＝いま進行中のブロック）
+   * の自分の内容を、次期の**まだ空いている日**にだけ複製する（Q18: -7週→-14日）。
    *
-   * ・曜日は同じ位置同士で対応させる（土曜の遅い終業が平日にずれない）
+   * ・曜日は同じ位置同士で対応させる（14日=7日×2なので state.days[i] と
+   *   state.thisDays[i] は常に同じ曜日になる）
    * ・すでに自分で入れた日は上書きしない
-   * ・上週が空白だった日は飛ばす
+   * ・前期が空白だった日・未知のバンド（店長の手打ちなど）を含む日は飛ばす
    * ・確認ダイアログで中身を見せてから、その場で試算表に書き込む
    *   （このページは「押したものは保存される」で統一してある）
    */
 
-  const lastWeekDays = state.days.map(function (d) {
-    const x = new Date(d);
-    x.setDate(d.getDate() - 7);
-    return x;
-  });
-
-  /** getWeek は日付リストを受け取るので、上週の取得にそのまま流用できる */
-  async function fetchLastWeek() {
+  /** getWeek は日付リストを受け取るので、前期の取得にそのまま流用できる */
+  async function fetchLastBlock() {
     if (isDemoMode) {
       const mine = {};
-      lastWeekDays.forEach(function (d, i) { mine[ymd(d)] = DEMO_LAST_WEEK[i] || ''; });
+      state.thisDays.forEach(function (d, i) { mine[ymd(d)] = DEMO_LAST_BLOCK[i % DEMO_LAST_BLOCK.length] || ''; });
       return { ok: true, mine: mine };
     }
-    return Auth.get('getWeek', { dates: lastWeekDays.map(ymd).join(',') });
+    return Auth.get('getWeek', { dates: state.thisDays.map(ymd).join(',') });
   }
 
   /** 何日ぶんを、どう埋めるか。書き込む前に確認ダイアログで見せる */
-  function planCopyFromLastWeek(mine) {
+  function planCopyFromLastBlock(mine) {
     const plan = [];
     state.days.forEach(function (d, i) {
       const key = ymd(d);
       if (state.requests[key]) return;                 // 既に入れた日は守る
       if (state.weekErrors[key]) return;               // 分頁が無い日は書けない
-      const entry = parseServerValue(mine[ymd(lastWeekDays[i])]);
-      if (!entry) return;                              // 上週が空白の日は飛ばす
+      const entry = parseServerValue(mine[ymd(state.thisDays[i])]);
+      if (!entry) return;                              // 前期が空白の日は飛ばす
+      if (!entry.off && entry.bands.some(function (b) { return !b.id; })) return;  // 未知のバンドは複製できない
       plan.push({ key: key, date: d, entry: entry });
     });
     return plan;
@@ -683,34 +711,33 @@
 
   function copyPayload(key, entry) {
     if (entry.off) return { date: key, off: true };
-    const parts = entry.raw.split('-');
-    return { date: key, off: false, start: parts[0], end: parts[1] };
+    return { date: key, bands: entry.bands.map(function (b) { return b.id; }) };
   }
 
   function setCopyBusy(busy, label) {
-    const btn = $('copyLastWeekBtn');
+    const btn = $('copyLastBlockBtn');
     if (!btn) return;
     btn.disabled = busy;
     btn.innerHTML = busy
       ? esc(label || '處理中…')
-      : '<span class="i i-repeat" aria-hidden="true"></span>套用上週的班表';
+      : '<span class="i i-repeat" aria-hidden="true"></span>套用前期的班表';
   }
 
-  onClick('copyLastWeekBtn', async function () {
+  onClick('copyLastBlockBtn', async function () {
     if (state.saving) return;
 
-    setCopyBusy(true, '讀取上週…');
-    const res = await fetchLastWeek();
+    setCopyBusy(true, '讀取前期…');
+    const res = await fetchLastBlock();
     if (!res.ok) {
       setCopyBusy(false);
-      showBanner('error', '無法讀取上週班表：' + Auth.describeError(res.error));
+      showBanner('error', '無法讀取前期班表：' + Auth.describeError(res.error));
       return;
     }
 
-    const plan = planCopyFromLastWeek(res.mine || {});
+    const plan = planCopyFromLastBlock(res.mine || {});
     setCopyBusy(false);
     if (!plan.length) {
-      showBanner('warn', '沒有可以套用的日子（上週是空的，或下週已經填好了）');
+      showBanner('warn', '沒有可以套用的日子（前期是空的，或次期已經填好了）');
       setTimeout(hideBanner, 2800);
       return;
     }
@@ -718,7 +745,7 @@
     const preview = plan.map(function (p) {
       return '・' + fmtMD(p.date) + '（' + DOW_ZH[p.date.getDay()] + '） ' + p.entry.text;
     }).join('\n');
-    if (!confirm('要照上週的內容填這 ' + plan.length + ' 天嗎？\n已經填好的日子不會被改掉。\n\n' + preview)) return;
+    if (!confirm('要照前期的內容填這 ' + plan.length + ' 天嗎？\n已經填好的日子不會被改掉。\n\n' + preview)) return;
 
     setCopyBusy(true, '套用中…');
     state.saving = true;
@@ -738,8 +765,7 @@
       state.requests[p.key] = p.entry;
       if (isDemoMode) {
         if (!state.demoWeek[p.key]) state.demoWeek[p.key] = {};
-        state.demoWeek[p.key][state.me.name] =
-          p.entry.off ? '排休\nday off' : p.entry.raw.replace('-', '\n');
+        state.demoWeek[p.key][state.me.name] = demoCellValue(p.entry);
       }
       done++;
     }
@@ -748,7 +774,7 @@
     renderAll();
     // 保存のたびに重なりが返ってきていれば、取り直しは要らない
     if (needRefresh) refreshOverlaps();
-    showBanner('ok', '已套用上週的 ' + done + ' 天，確認後請按「送出班表」');
+    showBanner('ok', '已套用前期的 ' + done + ' 天，確認後請按「送出班表」');
     setTimeout(hideBanner, 3200);
   });
 
@@ -771,7 +797,7 @@
         const key = ymd(d);
         data[key] = {};
         Object.keys(DEMO_PATTERNS).forEach(function (name) {
-          const v = parseServerValue(DEMO_PATTERNS[name][i]);
+          const v = parseServerValue(DEMO_PATTERNS[name][i % DEMO_PATTERNS[name].length]);
           if (!v) return;
           data[key][name] = v.off ? { status: 'off', text: '休' } : { status: 'confirmed', text: v.text };
         });
@@ -792,38 +818,14 @@
     renderThisWeek();
   }
 
-  function renderThisWeek() {
-    const table = $('thisWeekTable');
-    const wrap = $('thisWeekWrap');
-    const empty = $('thisWeekEmpty');
-    $('thisWeekRange').textContent = `${fmtMD(state.thisDays[0])}（一）〜 ${fmtMD(state.thisDays[6])}（日）`;
+  /** 7日ぶんの colleague matrix を1つの <table> に描く（本期・次期の両方で使う） */
+  function fillWeekTable(table, days, data, roster, myName, todayKey) {
     table.innerHTML = '';
-
-    function showMessage(text) {
-      wrap.style.display = 'none';
-      empty.style.display = 'block';
-      empty.textContent = text;
-    }
-
-    if (!state.confirmed) {
-      showMessage(state.confirmedError ? '無法讀取本週班表：' + state.confirmedError : '讀取中…');
-      return;
-    }
-
-    const data = state.confirmed.data || {};
-    const keys = state.thisDays.map(ymd);
+    const keys = days.map(ymd);
     const entryOf = function (name, key) { return (data[key] || {})[name] || null; };
-    const hasAny = keys.some(function (k) { return Object.keys(data[k] || {}).length > 0; });
-    if (!hasAny) {
-      showMessage('本週的班表尚未確定');
-      return;
-    }
-    wrap.style.display = '';
-    empty.style.display = 'none';
 
-    const todayKey = ymd(today);
     const head = document.createElement('tr');
-    head.innerHTML = '<th class="name-col">員工</th>' + state.thisDays.map(function (d) {
+    head.innerHTML = '<th class="name-col">員工</th>' + days.map(function (d) {
       const w = d.getDay();
       const cls = [w === 6 ? 'sat' : (w === 0 ? 'sun' : ''), ymd(d) === todayKey ? 'today' : ''].join(' ').trim();
       return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
@@ -831,8 +833,7 @@
     table.appendChild(head);
 
     // 自分を先頭に。確定したセルが 1 つもない同事は行ごと出さない
-    const myName = state.me.name;
-    const rows = (state.confirmed.roster || []).filter(function (p) {
+    const rows = (roster || []).filter(function (p) {
       return p.name === myName || keys.some(function (k) { return entryOf(p.name, k); });
     });
     rows.sort(function (a, b) { return (b.name === myName) - (a.name === myName); });
@@ -852,6 +853,50 @@
       tr.innerHTML = cells;
       table.appendChild(tr);
     });
+  }
+
+  /**
+   * Q29: 読み取り領域＝進行中ブロック（14日）。14列は1枚の表に入らないため
+   * （Q26 の admin 7日×2タブと同じ理由）、週見出しを挟んで2枚の表に分ける。
+   */
+  function renderThisWeek() {
+    const wrap = $('thisWeekWrap');
+    const empty = $('thisWeekEmpty');
+
+    function showMessage(text) {
+      wrap.style.display = 'none';
+      empty.style.display = 'block';
+      empty.textContent = text;
+    }
+
+    if (!state.thisDays.length) { showMessage('讀取中…'); return; }
+    $('thisWeekRange').textContent = `${fmtMD(state.thisDays[0])}（一）〜 ${fmtMD(state.thisDays[13])}（日）`;
+
+    if (!state.confirmed) {
+      showMessage(state.confirmedError ? '無法讀取本期班表：' + state.confirmedError : '讀取中…');
+      return;
+    }
+
+    const data = state.confirmed.data || {};
+    const keys = state.thisDays.map(ymd);
+    const hasAny = keys.some(function (k) { return Object.keys(data[k] || {}).length > 0; });
+    if (!hasAny) {
+      showMessage('本期的班表尚未確定');
+      return;
+    }
+    wrap.style.display = '';
+    empty.style.display = 'none';
+
+    const week1 = state.thisDays.slice(0, 7);
+    const week2 = state.thisDays.slice(7, 14);
+    $('thisWeekHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('thisWeekHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+
+    const todayKey = ymd(today);
+    const myName = state.me.name;
+    const roster = state.confirmed.roster || [];
+    fillWeekTable($('thisWeekTable1'), week1, data, roster, myName, todayKey);
+    fillWeekTable($('thisWeekTable2'), week2, data, roster, myName, todayKey);
   }
 
   /* ---------------- 讀取本週資料 ---------------- */
@@ -901,7 +946,7 @@
       const key = ymd(d);
       state.demoWeek[key] = {};
       Object.keys(DEMO_PATTERNS).forEach(function (name) {
-        state.demoWeek[key][name] = DEMO_PATTERNS[name][i];
+        state.demoWeek[key][name] = DEMO_PATTERNS[name][i % DEMO_PATTERNS[name].length];
       });
     });
     state.roster = DEMO_STAFF.filter(function (p) { return p.name !== state.me.name; })
@@ -909,24 +954,24 @@
     recomputeDemoOverlaps();
   }
 
+  /** Q39: 「重なる」はバンドIDの集合積（Code.gs の dayOverlapData_ と同じ方針） */
   function recomputeDemoOverlaps() {
     state.overlaps = {};
     state.all = {};
     state.days.forEach(function (d) {
       const key = ymd(d);
       const mine = state.requests[key];
-      const myRange = (mine && !mine.off) ? parseRange(mine.raw) : null;
+      const myBandIds = (mine && !mine.off) ? mine.bands.map(function (b) { return b.id; }).filter(Boolean) : null;
 
       const all = [];
       const matches = [];
       DEMO_STAFF.forEach(function (person) {
         if (person.name === state.me.name) return;
         const parsed = parseServerValue(state.demoWeek[key] && state.demoWeek[key][person.name]);
-        all.push({ name: person.name, role: person.role, text: parsed ? parsed.text : '' });
-        if (!myRange || !parsed || parsed.off) return;
-        const other = parseRange(parsed.raw);
-        if (other && rangesOverlap(myRange, other)) {
-          matches.push({ name: person.name, role: person.role, text: parsed.text });
+        all.push({ name: person.name, role: person.role, text: parsed ? parsed.text : '', bands: parsed ? parsed.bands : [] });
+        if (!myBandIds || !parsed || parsed.off) return;
+        if (sharesBand(myBandIds, parsed.bands)) {
+          matches.push({ name: person.name, role: person.role, text: parsed.text, bands: parsed.bands });
         }
       });
       state.all[key] = all;
@@ -969,8 +1014,8 @@
       const r = state.requests[ymd(d)];
       if (!r) return;
       if (r.off) { offDays++; return; }
-      const range = parseRange(r.raw);
-      if (range && range[1] > range[0]) { minutes += range[1] - range[0]; days++; }
+      const mins = bandsMinutes(r.bands);
+      if (mins > 0) { minutes += mins; days++; }
     });
     return { hours: Math.round((minutes / 60) * 10) / 10, days: days, offDays: offDays };
   }
@@ -1007,19 +1052,23 @@
       const parsed = parseServerValue((mine || {})[ymd(d)]);
       if (!parsed) return;
       if (parsed.off) { offDays++; return; }
-      const range = parseRange(parsed.raw);
-      if (range && range[1] > range[0]) { minutes += range[1] - range[0]; dayCount++; }
+      const mins = bandsMinutes(parsed.bands);
+      if (mins > 0) { minutes += mins; dayCount++; }
     });
     return { hours: Math.round((minutes / 60) * 10) / 10, days: dayCount, offDays: offDays };
   }
 
-  /** 下週・本週＋過去 4 週。key は 'next' かその週の月曜 */
+  /**
+   * 下週（次期14日の集計）＋ 過去4週。key は 'next' かその週の月曜。
+   * Q25: 今期（14日、01で常時表示）より前の週だけを7日単位で選ぶ——
+   * 「本週」は今期の最初の7日と同じ日付範囲になり重複するため含めない。
+   */
   function weekOptions() {
     const opts = [{ key: 'next', monday: state.days[0], label: '下週' }];
-    for (let i = 0; i <= 4; i++) {
-      const mon = new Date(thisMonday);
-      mon.setDate(thisMonday.getDate() - i * 7);
-      opts.push({ key: ymd(mon), monday: mon, label: i === 0 ? '本週' : (i === 1 ? '上週' : '') });
+    for (let i = 1; i <= 4; i++) {
+      const mon = new Date(state.thisDays[0]);
+      mon.setDate(state.thisDays[0].getDate() - i * 7);
+      opts.push({ key: ymd(mon), monday: mon, label: i === 1 ? '上週' : '' });
     }
     return opts;
   }
@@ -1305,7 +1354,7 @@
     const parts = key.split('-').map(Number);
     const throughDay = isCur ? today.getDate() : new Date(parts[0], parts[1], 0).getDate();
     const entries = DEMO_PAY_SIM.entries.map(function (e) {
-      return { date: key + '-' + pad(e.day), day: e.day, start: e.start, end: e.end, minutes: e.minutes };
+      return { date: key + '-' + pad(e.day), day: e.day, bands: e.bands, minutes: e.minutes };
     });
     const minutes = entries.reduce(function (s, e) { return s + e.minutes; }, 0);
     return {
@@ -1402,7 +1451,7 @@
     }
 
     // ---- 08 還需要上幾次班？ ----
-    const types = PaySim.namedShiftTypes(sim.entries, PRESET_DEFS, dayMax);
+    const types = PaySim.namedBandTypes(sim.entries);
     const needGrid = $('paySimNeedGrid');
     const needEmpty = $('paySimNeedEmpty');
     if (needGrid && needEmpty) {
@@ -1423,9 +1472,10 @@
         needGrid.innerHTML = types.map(function (t) {
           const perShift = PaySim.estIncome(t.minutes, wage);
           const need = PaySim.shiftsNeeded(remainAmt, perShift);
+          const timeLabel = t.bands.map(function (b) { return b.start + '–' + b.end; }).join('、');
           return `<div class="need-tile">`
-            + `<span class="need-name">${t.name || '自訂時段'}</span>`
-            + `<span class="need-time">${t.start}–${t.end}</span>`
+            + `<span class="need-name">${esc(t.name)}</span>`
+            + `<span class="need-time">${timeLabel}</span>`
             + `<span class="need-count"><b>${need}</b> 次</span>`
             + `<span class="need-income">可賺 ${perShift} 元/次</span>`
             + `</div>`;
@@ -1442,10 +1492,14 @@
         tableEmptyEl.style.display = 'block';
       } else {
         tableEmptyEl.style.display = 'none';
-        const nameByRange = {};
-        types.forEach(function (t) { nameByRange[t.start + '-' + t.end] = t.name; });
+        // namedBandTypes と同じキー（band の組み合わせ）で突き合わせる
+        const bandComboKey = function (bands) {
+          return (bands || []).map(function (b) { return (b.id && BAND_LABEL[b.id]) || (b.start + '-' + b.end); }).join('+');
+        };
+        const nameByKey = {};
+        types.forEach(function (t) { nameByKey[bandComboKey(t.bands)] = t.name; });
         const rowsHtml = sim.entries.map(function (e) {
-          const name = nameByRange[e.start + '-' + e.end] || '—';
+          const name = esc(nameByKey[bandComboKey(e.bands)] || '—');
           const hrs = Math.round((e.minutes / 60) * 10) / 10;
           const inc = PaySim.estIncome(e.minutes, wage);
           return `<tr><td>${e.day}</td><td>${name}</td><td>${hrs}</td><td>${inc}</td></tr>`;
@@ -1499,127 +1553,111 @@
 
   /* ---------------- 7-day strip ---------------- */
 
-  const dayStrip = $('dayStrip');
-  function renderDayStrip() {
-    dayStrip.innerHTML = '';
-    let prevMonth = null;
-    state.days.forEach(function (d) {
+  /**
+   * Q28: 14日を縦に連続表示（タブにしない）。第2週の境目に見出しを挟む。
+   * 1日1行（.day-row）、タップで下のバンドトグルシートを開く。
+   */
+  const dayList = $('dayList');
+  function weekHeadingEl(n, days) {
+    const el = document.createElement('div');
+    el.className = 'week-heading';
+    el.innerHTML = `第${n}週<span class="wh-range">（${fmtMD(days[0])}〜${fmtMD(days[days.length - 1])}）</span>`;
+    return el;
+  }
+  function renderDayList() {
+    dayList.innerHTML = '';
+    state.days.forEach(function (d, i) {
+      if (i === 0) dayList.appendChild(weekHeadingEl(1, state.days.slice(0, 7)));
+      if (i === 7) dayList.appendChild(weekHeadingEl(2, state.days.slice(7, 14)));
+
       const key = ymd(d);
-      const card = document.createElement('div');
       const w = d.getDay();
-      card.className = 'day-card' + (w === 6 ? ' sat' : '') + (w === 0 ? ' sun' : '');
-
-      let markText = '';
       const r = state.requests[key];
-      if (r) {
-        if (r.off) { card.classList.add('has-off'); markText = '排休'; }
-        else { card.classList.add('has-shift'); markText = r.text; }
-      }
-      if (state.weekErrors[key]) card.classList.add('unavailable');
+      const hasEntry = !!r;
+      const statusText = r ? (r.off ? '休み' : r.text) : '未提出';
 
-      // 週の途中で月が替わる日だけ、日付の上に「〇月」を出す
-      const month = d.getMonth() + 1;
-      const monthText = (prevMonth !== null && month !== prevMonth) ? `${month}月` : '';
-      prevMonth = month;
-
-      card.innerHTML =
-        `<span class="dow">${DOW_ZH[w]}</span><span class="mnum">${monthText}</span><span class="dnum">${d.getDate()}</span><span class="mark">${markText}</span>`;
-      card.onclick = function () {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'day-row' + (hasEntry ? ' has-entry' : '') + (state.weekErrors[key] ? ' unavailable' : '');
+      // Phase4レビューの通り、土日も .dr-dow は --ink-3 のまま（色に頼らず曜日の文字で伝える）
+      row.innerHTML =
+        `<span class="dr-date"><span class="dr-dow">${DOW_ZH[w]}</span>`
+        + `<span class="dr-dnum">${fmtMD(d)}</span></span>`
+        + `<span class="dr-status${hasEntry ? '' : ' is-empty'}">${esc(statusText)}</span>`;
+      row.onclick = function () {
         if (state.weekErrors[key]) {
           alert('這天所屬的月份分頁還沒建立，請先請店長建立分頁。');
           return;
         }
         openSheet(d);
       };
-      dayStrip.appendChild(card);
+      dayList.appendChild(row);
     });
   }
 
-  /* ---------------- bottom sheet ---------------- */
+  /* ---------------- bottom sheet：バンドトグル（Q19/Q20/Q49） ---------------- */
 
   const overlay = $('overlay');
   const sheet = $('sheet');
   const sheetDate = $('sheetDate');
-  const presetGrid = $('presetGrid');
-  const startField = $('startField');
-  const endField = $('endField');
-  const startSelect = $('startSelect');
-  const endSelect = $('endSelect');
-  const rangeHint = $('rangeHint');
-  const offBtn = $('offBtn');
+  const bandGrid = $('bandGrid');
+  const bandWarnNote = $('bandWarnNote');
+  const clearBtn = $('clearBtn');
+  const okBtn = $('okBtn');
 
-  function populateTimeSelects(maxStr, startVal, endVal) {
-    const opts = timeOptions(maxStr);
-    const html = opts.map(function (t) { return `<option value="${t}">${t}</option>`; }).join('');
-    startSelect.innerHTML = html;
-    endSelect.innerHTML = html;
-    startSelect.value = startVal || '10:30';
-    endSelect.value = endVal || maxStr;
+  /** 確認設定が押せるのは「休み」か、バンドを1つ以上選んだときだけ */
+  function updateOkEnabled() {
+    const sel = state.sheetSelection;
+    okBtn.disabled = !sel.off && sel.bandIds.length === 0;
   }
-  function fixEndAfterStart() {
-    if (toMin(endSelect.value) <= toMin(startSelect.value)) {
-      const opts = [...endSelect.options].map(function (o) { return o.value; });
-      const next = opts.find(function (v) { return toMin(v) > toMin(startSelect.value); });
-      if (next) endSelect.value = next;
+  /** Q20/Q49: 3バンド全選択（18時間）は拒否しないが、フロントで警告だけ出す */
+  function updateBandWarn() {
+    const sel = state.sheetSelection;
+    bandWarnNote.hidden = !(!sel.off && sel.bandIds.length === BAND_IDS.length);
+  }
+  function renderBandGrid() {
+    const bands = shiftBandsForDisplay();
+    const sel = state.sheetSelection;
+    bandGrid.innerHTML = BAND_IDS.map(function (id) {
+      const on = !sel.off && sel.bandIds.indexOf(id) !== -1;
+      const t = bands[id] || DEFAULT_SHIFT_BANDS[id];
+      return `<button type="button" class="band-btn${on ? ' is-on' : ''}" aria-pressed="${on}" data-band="${id}">`
+        + `<span class="b-name">${BAND_LABEL[id]}</span><span class="b-time">${t[0]}–${t[1]}</span></button>`;
+    }).join('')
+      + `<button type="button" class="band-btn band-off${sel.off ? ' is-on' : ''}" aria-pressed="${sel.off}" data-band="off">`
+      + `<span class="b-name">休み</span></button>`;
+    updateBandWarn();
+    updateOkEnabled();
+  }
+  bandGrid.onclick = function (ev) {
+    const btn = ev.target.closest('.band-btn');
+    if (!btn) return;
+    const id = btn.dataset.band;
+    const sel = state.sheetSelection;
+    if (id === 'off') {
+      sel.off = true; sel.bandIds = [];
+    } else {
+      sel.off = false;
+      const i = sel.bandIds.indexOf(id);
+      if (i === -1) sel.bandIds.push(id); else sel.bandIds.splice(i, 1);
     }
-  }
-  function clearActiveStates() {
-    offBtn.classList.remove('active');
-    [...presetGrid.children].forEach(function (c) { c.classList.remove('active'); });
-    startField.classList.remove('custom-active');
-    endField.classList.remove('custom-active');
-  }
-  startSelect.onchange = function () {
-    fixEndAfterStart(); clearActiveStates();
-    startField.classList.add('custom-active'); endField.classList.add('custom-active');
+    renderBandGrid();
   };
-  endSelect.onchange = function () {
-    clearActiveStates();
-    startField.classList.add('custom-active'); endField.classList.add('custom-active');
-  };
-  offBtn.onclick = function () { clearActiveStates(); offBtn.classList.add('active'); };
-
-  function buildPresetGrid(max) {
-    presetGrid.innerHTML = '';
-    PRESET_DEFS.forEach(function (p) {
-      const end = p.end || max;
-      const el = document.createElement('button');
-      el.className = 'preset';
-      el.innerHTML = `<span class="p-name">${p.name}</span><span class="p-time">${p.start}-${end}</span>`;
-      el.onclick = function () {
-        clearActiveStates();
-        el.classList.add('active');
-        startSelect.value = p.start;
-        endSelect.value = end;
-      };
-      el.dataset.start = p.start; el.dataset.end = end;
-      presetGrid.appendChild(el);
-    });
-  }
 
   function openSheet(d) {
     state.openDate = d;
-    const max = dayMax(d);
     const w = DOW_ZH[d.getDay()];
     sheetDate.textContent = `${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
-    rangeHint.innerHTML = `本日可選時段：<b>10:30 〜 ${max}</b>`;
-
-    buildPresetGrid(max);
-    populateTimeSelects(max);
-    clearActiveStates();
 
     const existing = state.requests[ymd(d)];
     if (existing && existing.off) {
-      offBtn.classList.add('active');
+      state.sheetSelection = { bandIds: [], off: true };
     } else if (existing && !existing.off) {
-      const [s, e] = existing.raw.split('-');
-      startSelect.value = s; endSelect.value = e;
-      const matchPreset = [...presetGrid.children].find(function (c) {
-        return c.dataset.start === s && c.dataset.end === e;
-      });
-      if (matchPreset) { matchPreset.classList.add('active'); }
-      else { startField.classList.add('custom-active'); endField.classList.add('custom-active'); }
+      state.sheetSelection = { bandIds: existing.bands.map(function (b) { return b.id; }).filter(Boolean), off: false };
+    } else {
+      state.sheetSelection = { bandIds: [], off: false };
     }
+    renderBandGrid();
 
     overlay.classList.add('show');
     sheet.classList.add('show');
@@ -1627,10 +1665,7 @@
   function closeSheet() { overlay.classList.remove('show'); sheet.classList.remove('show'); }
   overlay.onclick = closeSheet;
 
-  const clearBtn = $('clearBtn');
-  const okBtn = $('okBtn');
-
-  /** 送出排班：只帶日期與時間，姓名由後端用 ID Token 反查 */
+  /** 送出排班：只帶日期與 bands/off，姓名由後端用 ID Token 反查 */
   async function saveToServer(payload) {
     if (isDemoMode) return { ok: true };
     return Auth.post(Object.assign({ action: 'submitShift' }, payload));
@@ -1640,6 +1675,12 @@
     state.saving = busy;
     okBtn.disabled = busy; clearBtn.disabled = busy;
     okBtn.textContent = busy ? (label || '儲存中…') : '確認設定';
+  }
+
+  /** デモモードの自分のセルを、本物の試算表と同じ改行区切り表記で作る（Q30） */
+  function demoCellValue(entry) {
+    if (entry.off) return '休み';
+    return entry.bands.map(function (b) { return b.start + '\n' + b.end; }).join('\n');
   }
 
   clearBtn.onclick = async function () {
@@ -1660,16 +1701,20 @@
   okBtn.onclick = async function () {
     if (state.saving) return;
     const key = ymd(state.openDate);
+    const sel = state.sheetSelection;
+    if (!sel.off && !sel.bandIds.length) return;   // okBtn は disabled の筈だが念のため
 
     let payload, entry;
-    if (offBtn.classList.contains('active')) {
+    if (sel.off) {
       payload = { date: key, off: true };
-      entry = { off: true, text: '排休', raw: 'off' };
+      entry = { off: true, bands: [], text: '休み' };
     } else {
-      fixEndAfterStart();
-      const s = startSelect.value, e = endSelect.value;
-      payload = { date: key, off: false, start: s, end: e };
-      entry = { off: false, text: `${s}–${e}`, raw: `${s}-${e}` };
+      const bands = shiftBandsForDisplay();
+      // Q30: 書き込みは厳格。選んだ順ではなく declared 順（lunch→early→late）で並べる
+      const bandObjs = BAND_IDS.filter(function (id) { return sel.bandIds.indexOf(id) !== -1; })
+        .map(function (id) { const t = bands[id] || DEFAULT_SHIFT_BANDS[id]; return { id: id, start: t[0], end: t[1] }; });
+      payload = { date: key, bands: bandObjs.map(function (b) { return b.id; }) };
+      entry = { off: false, bands: bandObjs, text: bandObjs.map(function (b) { return BAND_LABEL[b.id]; }).join('・') };
     }
 
     setSheetBusy(true);
@@ -1680,7 +1725,7 @@
     state.requests[key] = entry;
     if (isDemoMode) {
       if (!state.demoWeek[key]) state.demoWeek[key] = {};
-      state.demoWeek[key][state.me.name] = entry.off ? '排休\nday off' : entry.raw.replace('-', '\n');
+      state.demoWeek[key][state.me.name] = demoCellValue(entry);
     }
     closeSheet();
     if (applyDayOverlaps(key, result)) renderAll();
@@ -1689,14 +1734,14 @@
 
   /* ---------------- 預覽矩陣（自己 + 全體同事） ---------------- */
 
-  function renderMatrix() {
-    const table = $('matrixTable');
+  /** 7日ぶんの colleague matrix（自己 + 全體同事）を1つの <table> に描く */
+  function fillMatrixWeekTable(table, days) {
     table.innerHTML = '';
     const colleagues = state.roster;
 
     const thead = document.createElement('tr');
     thead.innerHTML = `<th class="name-col">員工</th>` +
-      state.days.map(function (d) {
+      days.map(function (d) {
         const w = d.getDay();
         const cls = w === 6 ? 'sat' : (w === 0 ? 'sun' : '');
         return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
@@ -1705,13 +1750,13 @@
 
     colleagues.forEach(function (person) {
       const tr = document.createElement('tr');
-      let cells = `<td class="name-col">${person.name}</td>`;
-      state.days.forEach(function (d) {
+      let cells = `<td class="name-col">${esc(person.name)}</td>`;
+      days.forEach(function (d) {
         const key = ymd(d);
         const entry = (state.all[key] || []).find(function (m) { return m.name === person.name; });
         const isOverlap = (state.overlaps[key] || []).some(function (m) { return m.name === person.name; });
         if (!entry || !entry.text) { cells += `<td>　</td>`; }
-        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${entry.text}</td>`;
+        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${esc(entry.text)}</td>`;
       });
       tr.innerHTML = cells;
       table.appendChild(tr);
@@ -1720,20 +1765,35 @@
     const tr = document.createElement('tr');
     tr.className = 'me';
     let cells = `<td class="name-col">${esc(state.me.name)}<span class="me-mark">你</span></td>`;
-    state.days.forEach(function (d) {
+    days.forEach(function (d) {
       const key = ymd(d);
       const r = state.requests[key];
       const isOverlap = !!state.overlaps[key];
       if (!r) { cells += `<td>　</td>`; }
       else if (r.off) { cells += `<td class="off new">休</td>`; }
-      else { cells += `<td class="new${isOverlap ? ' overlap' : ''}">${r.text}</td>`; }
+      else { cells += `<td class="new${isOverlap ? ' overlap' : ''}">${esc(r.text)}</td>`; }
     });
     tr.innerHTML = cells;
     table.appendChild(tr);
+  }
+
+  /** 14列は1枚の表に入らないため（Q26 の admin 7日×2タブと同じ理由）、週見出しを挟んで2枚に分ける */
+  function renderMatrix() {
+    const week1 = state.days.slice(0, 7);
+    const week2 = state.days.slice(7, 14);
+    $('matrixHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('matrixHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+    fillMatrixWeekTable($('matrixTable1'), week1);
+    fillMatrixWeekTable($('matrixTable2'), week2);
 
     renderOverlapSummary();
   }
 
+  /**
+   * Q39: 重複提示はバンドごとに分けて列挙する（「ランチ：A, B／早番：C, D」）。
+   * 重なりがある日ごとに見出しを立て、その日に自分が選んだバンドのうち
+   * 実際に重なりがあるものだけを .ov-band-group として並べる。
+   */
   function renderOverlapSummary() {
     const box = $('overlapSummary');
 
@@ -1746,28 +1806,34 @@
     // 自分がその日に入っていなければ「重なる」も何もない。
     // 消した直後は重疊データだけ残ることがあるので、両方揃った日だけ出す
     // （requests を見ずに書くと、その日を削除した瞬間に落ちる）。
-    const withOverlap = state.days
-      .map(function (d, i) { return { d: d, i: i }; })
-      .filter(function (x) {
-        const k = ymd(x.d);
-        return state.overlaps[k] && state.requests[k];
-      });
+    const withOverlap = state.days.filter(function (d) {
+      const k = ymd(d);
+      const r = state.requests[k];
+      return state.overlaps[k] && r && !r.off;
+    });
 
     let html = `<p class="ov-title"><span class="i i-users" aria-hidden="true"></span>與你時段重疊的同事</p>`;
     if (!withOverlap.length) {
       html += `<p class="ov-empty">目前選擇的時段，暫無其他人重疊班別。</p>`;
     } else {
-      withOverlap.forEach(function (x) {
-        const key = ymd(x.d);
+      const bands = shiftBandsForDisplay();
+      withOverlap.forEach(function (d) {
+        const key = ymd(d);
         const r = state.requests[key];
-        const w = DOW_ZH[x.d.getDay()];
-        const names = state.overlaps[key]
-          .map(function (m) { return `<b>${m.name}</b>`; }).join('、');
-        html += `<div class="ov-row">
-          <span class="ov-date">${fmtMD(x.d)}（${w}）</span>
-          <span class="ov-time">${r.text}</span>
-          <span class="ov-names">${names}</span>
-        </div>`;
+        const w = DOW_ZH[d.getDay()];
+        const myBandIds = r.bands.map(function (b) { return b.id; }).filter(Boolean);
+
+        html += `<div class="ov-date-block"><p class="ov-date-title">${fmtMD(d)}（${w}）與你重疊</p>`;
+        myBandIds.forEach(function (bandId) {
+          const names = (state.overlaps[key] || [])
+            .filter(function (m) { return (m.bands || []).some(function (b) { return b.id === bandId; }); })
+            .map(function (m) { return `<b>${esc(m.name)}</b>`; });
+          if (!names.length) return;
+          const t = bands[bandId] || DEFAULT_SHIFT_BANDS[bandId];
+          html += `<div class="ov-band-group"><p class="ov-band-label">${BAND_LABEL[bandId]} ${t[0]}–${t[1]}</p>`
+            + `<div class="ov-row"><span class="ov-names">${names.join('・')}</span></div></div>`;
+        });
+        html += `</div>`;
       });
     }
     box.innerHTML = html;
@@ -1787,7 +1853,7 @@
   }
 
   function renderAll() {
-    renderDayStrip();
+    renderDayList();
     renderMatrix();
     renderHours();
     renderRanking();

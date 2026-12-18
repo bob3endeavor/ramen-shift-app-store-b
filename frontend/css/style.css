@@ -609,54 +609,16 @@ table.admin-matrix th.total-col{ color:var(--board-ink-2); font-weight:400; }
 .sheet .grabber{ width:32px; height:4px; background:var(--rule-2); border-radius:2px; margin:8px auto 16px; }
 .sheet h3{ font-family:'Noto Serif TC', serif; font-size:18px; margin:0 0 4px; font-weight:600; }
 .sheet .sheet-sub{ font-size:13px; color:var(--ink-2); margin:0 0 16px; }
-.preset-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
-.preset{
-  border:1px solid var(--rule); background:var(--paper-2); border-radius:var(--r-ctl);
-  padding:12px; text-align:left; cursor:pointer;
-  transition:background-color 140ms var(--ease), border-color 140ms var(--ease);
-}
-.preset .p-name{ font-size:13px; font-weight:500; display:block; }
-.preset .p-time{ font-size:13px; color:var(--ink-2); font-variant-numeric:tabular-nums; }
-.preset.active{ background:var(--ink); border-color:var(--ink); }
-.preset.active .p-name,.preset.active .p-time{ color:var(--paper); }
-.divider-label{ font-size:13px; color:var(--ink-3); text-align:center; margin:0 0 12px; position:relative; }
-.divider-label::before,.divider-label::after{
-  content:""; position:absolute; top:50%; width:36%; height:1px; background:var(--rule);
-}
-.divider-label::before{ left:0; }
-.divider-label::after{ right:0; }
-.time-row{ display:flex; align-items:stretch; gap:12px; margin-bottom:8px; }
-.time-field{
-  flex:1; border:1px solid var(--rule); border-radius:var(--r-ctl);
-  padding:8px 12px; background:var(--paper-2);
-}
-.time-field.custom-active{ border-color:var(--chili); }
-.time-field label{ display:block; font-size:12px; color:var(--ink-3); margin-bottom:4px; }
-.time-field select{
-  width:100%; border:none; background:transparent;
-  font-family:'Noto Sans TC', sans-serif; font-size:16px;
-  font-variant-numeric:tabular-nums; color:var(--ink);
-  appearance:none; -webkit-appearance:none;
-}
-.range-hint{ font-size:13px; color:var(--ink-2); margin:0 0 12px; }
-.range-hint b{ color:var(--chili-dark); font-weight:500; }
-.off-btn{
-  width:100%; min-height:40px; background:var(--paper-2); color:var(--ink);
-  border:1px solid var(--rule-2); border-radius:var(--r-ctl);
-  padding:8px; font-weight:500; font-size:14px; margin-bottom:16px; cursor:pointer;
-  transition:background-color 140ms var(--ease), color 140ms var(--ease);
-}
-.off-btn.active{ background:var(--off); color:#fff; border-color:transparent; }
 .sheet-actions{ display:flex; gap:12px; }
 .sheet-actions .btn-ok{ flex:1; }
 
-/* 重なりのまとめ */
+/* 重なりのまとめ（Q39: バンドごとに分けて列挙。.ov-band-group/.ov-band-label は :806 以降） */
 .overlap-summary{ margin-top:12px; }
 .overlap-summary .ov-title{ font-size:13px; color:var(--ink-2); margin:0 0 8px; }
 .overlap-summary .ov-title .i{ color:var(--ink-3); margin-right:6px; }
+.ov-date-block + .ov-date-block{ margin-top:16px; }
+.ov-date-title{ font-size:13px; font-weight:500; color:var(--ink-2); margin:0 0 8px; }
 .ov-row{ margin-bottom:4px; }
-.ov-row .ov-date{ color:var(--chili-dark); font-weight:500; flex:0 0 auto; font-variant-numeric:tabular-nums; }
-.ov-row .ov-time{ color:var(--ink-2); flex:0 0 auto; font-variant-numeric:tabular-nums; }
 .ov-row .ov-names{ flex:1; text-align:right; color:var(--ink); }
 .ov-row .ov-names b{ color:var(--ok); font-weight:500; }
 .ov-empty{ font-size:13px; color:var(--ink-3); }
@@ -795,13 +757,14 @@ table.pay-table tr.pay-total td{ color:var(--chili-on-board); font-weight:500; b
 
 /* ============================================================
  * store-b 新規部品（Phase 4b）。固定3バンド＋休み対応。
- * 既存の選択状態の作法を踏襲：3バンドは .preset.active と同じ ink 塗り、
+ * 既存の選択状態の作法を踏襲：3バンドは旧 .preset.active と同じ ink 塗り、
  * 休みだけ既存の意味色 --off で塗る（.off-btn.active と同じ考え）。
  * 朱は新しい部品では使わない（主操作・最重要数字専用という既存の規律を守る）。
- * Phase 5 で buildPresetGrid/PRESET_DEFS を band 対応に置き換えたら、
- * この .band-grid/.band-btn が .preset-grid/.preset（:612-621）の後継になる。
- * そのとき .preset-grid/.preset/.p-name/.p-time/.preset.active は .as-* と
- * 同じ理由で死にCSSになるので、消し忘れないこと。
+ * Phase 5 で buildPresetGrid/PRESET_DEFS を band 対応に置き換え、
+ * .preset-grid/.preset/.p-name/.p-time/.preset.active と、同じく旧UIだった
+ * .divider-label/.time-row/.time-field*/.range-hint*/.off-btn* は
+ * .as-* と同じ理由で死にCSSになったため削除済み（この .band-grid/.band-btn
+ * が後継）。
  * ========================================================== */
 .band-grid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
 .band-btn{
