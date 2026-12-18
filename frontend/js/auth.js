@@ -19,55 +19,6 @@ const Auth = (function () {
     'token_verify_failed',
   ];
 
-  const ERROR_TEXT = {
-    missing_id_token: '尚未登入，請重新使用 Google 帳號登入。',
-    invalid_token: '登入憑證無效，請重新登入。',
-    token_expired: '登入已逾時，請重新登入。',
-    token_audience_mismatch: '登入設定不符（OAuth 用戶端 ID 對不上），請聯絡管理員。',
-    email_not_verified: '這個 Google 帳號的 Email 尚未驗證，無法使用。',
-    server_missing_client_id: '後端尚未設定 GOOGLE_CLIENT_ID，請聯絡管理員。',
-    token_verify_failed: '無法驗證登入憑證，請稍後再試。',
-    // 後端が「外へ id_token を検証しに行くのを一時的に止めている」状態。
-    // AUTH_ERRORS には入れない：ログアウトさせずに、数分後の再試行で復帰する。
-    verify_throttled: '伺服器正在限制登入驗證的次數（可能有人在外面亂打），請過幾分鐘再試一次。',
-    unauthorized: 'API 密鑰不符，請檢查 config.js 的 API_TOKEN。',
-    not_registered: '這個帳號還沒綁定員工姓名。',
-    admin_only: '這個頁面僅限管理員使用。',
-    employee_only: '這項功能僅限員工本人使用。',
-    admin_is_read_only: '管理員帳號為唯讀，無法代為送出排班。',
-    email_already_linked: '這個 Google 帳號已經綁定過其他姓名了。',
-    name_already_linked: '這位員工已經被其他帳號綁定了，請聯絡店長。',
-    invalid_join_code: '綁定碼不對，請再確認一次。',
-    too_many_attempts: '綁定碼錯太多次了，請等 15 分鐘後再試，或是聯絡店長。',
-    join_code_not_configured: '後端還沒設定綁定碼，請聯絡店長。',
-    bind_via_line_only: '請從 LINE 的選單進入班表來綁定，這個頁面不能綁定。',
-    staff_not_found: '在試算表裡找不到這位員工，請聯絡店長。',
-    roster_sheet_not_found: '找不到排班分頁，請聯絡店長。',
-    sheet_or_date_not_found: '試算表裡還沒有這個日期所屬的月份分頁。',
-    missing_bands: '請至少選擇一個班別（或改選休假）。',
-    bad_band: '選到了系統不認得的班別，請重新整理頁面後再試。',
-    busy_try_again: '系統忙碌中，請稍後再試一次。',
-    // LINE 催繳提醒
-    line_token_missing: '後端還沒設定 LINE 的 Channel access token。',
-    line_target_missing: '還不知道要發到哪個 LINE 群組（請先把官方帳號拉進群組，並在群組裡傳「綁定」）。',
-    line_request_failed: '連不上 LINE 伺服器，請稍後再試。',
-    line_api_400: 'LINE 退回了這則訊息（400）：多半是群組 ID 或 @提及 的對象不正確。',
-    line_api_401: 'LINE 的 Channel access token 無效或已過期（401）。',
-    line_api_403: 'LINE 拒絕了這次發送（403）：請確認頻道已啟用 Messaging API。',
-    line_api_429: '這個月的 LINE 訊息額度已用完（429）。',
-    no_month_sheet_for_next_week: '下週所屬的月份分頁還沒建立，無法計算未提出名單。',
-    line_login_not_configured: '後端還沒設定 LINE Login，請聯絡店長。',
-    admin_line_not_linked: '還沒連結要收通知的 LINE 帳號。',
-    webapp_url_unknown: '後端不知道自己的網址，請店長在 Script Properties 補上 WEBAPP_URL。',
-    webapp_url_invalid: 'Script Properties 的 WEBAPP_URL 格式不對（要用 script.google.com/macros/s/…/exec，不是在瀏覽器打開後網址列上的 googleusercontent 網址）。',
-    bad_weekday: '星期的設定值不正確。',
-    bad_hour: '時段的設定值不正確。',
-    // 薪資模擬（個人試算設定）
-    bad_wage: '時薪請填 0〜10000 之間的整數。',
-    bad_goal: '目標金額請填 0〜10000000 之間的整數。',
-    bad_month: '月份格式不正確。',
-  };
-
   const state = {
     idToken: null,
     profile: null,     // { role, email, name, roleTitle }
@@ -114,7 +65,8 @@ const Auth = (function () {
   }
 
   function describeError(code) {
-    return ERROR_TEXT[code] || code || '未知的錯誤';
+    if (!code) return I18N.t('common.unknownError');
+    return I18N.has('err.' + code) ? I18N.t('err.' + code) : code;
   }
 
   function isAuthError(code) {
@@ -132,7 +84,7 @@ const Auth = (function () {
           resolve();
         } else if ((waited += 100) >= 8000) {
           clearInterval(timer);
-          reject(new Error('Google 登入元件載入失敗，請檢查網路或改用非無痕視窗。'));
+          reject(new Error(I18N.t('auth.gsiLoadFailed')));
         }
       }, 100);
     });
@@ -143,7 +95,7 @@ const Auth = (function () {
    * buttonEl: 放置按鈕的容器元素
    */
   async function signIn(buttonEl) {
-    if (!isAuthConfigured) throw new Error('尚未設定 GOOGLE_CLIENT_ID');
+    if (!isAuthConfigured) throw new Error(I18N.t('auth.clientIdMissing'));
 
     // 同一個分頁內換頁時直接沿用上次登入的 token，不再彈登入視窗
     const stored = readStoredToken();
@@ -178,7 +130,7 @@ const Auth = (function () {
           size: 'large',
           shape: 'pill',
           text: 'signin_with',
-          locale: 'zh_TW',
+          locale: I18N.getLang() === 'zh' ? 'zh_TW' : 'ja',
           width: 260,
         });
       }

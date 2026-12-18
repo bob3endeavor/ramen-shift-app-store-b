@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 /**
- * frontend/js/auth.js の ERROR_TEXT と、後端が実際に返す error コードの対応。
+ * frontend/js/i18n.js の err.* キー（describeError が引く表。Phase 6 で
+ * auth.js の ERROR_TEXT から移った）と、後端が実際に返す error コードの対応。
  *
  * なぜ必要か：店長・従業員に見えるのはこの表だけなので、**後端が返さなく
  * なったコードが表に残っていても誰も気づけない**。残った文面は「その機能が
@@ -15,6 +16,7 @@ const path = require('node:path');
  * 生のコードをそのまま出すだけなので、ここでは見ない。
  */
 const ROOT = path.join(__dirname, '..');
+const I18N = require('../frontend/js/i18n.js');
 
 /**
  * 文字列リテラルとして Code.gs に出てこないが、正しく生きているコード。
@@ -32,20 +34,16 @@ const NOT_LITERAL_IN_GAS = {
 };
 
 function errorTextKeys() {
-  const src = fs.readFileSync(path.join(ROOT, 'frontend/js/auth.js'), 'utf8');
-  const start = src.indexOf('const ERROR_TEXT = {');
-  assert.notEqual(start, -1, 'auth.js に ERROR_TEXT が見つからない');
-  const end = src.indexOf('\n  };', start);
-  assert.notEqual(end, -1, 'ERROR_TEXT の終わりが見つからない');
-  return src.slice(start, end).match(/^ {4}([a-z_0-9]+):/gm)
-    .map((line) => line.trim().replace(':', ''));
+  return Object.keys(I18N.DICT.ja)
+    .filter((key) => key.indexOf('err.') === 0)
+    .map((key) => key.slice('err.'.length));
 }
 
-test('ERROR_TEXT に、後端が返さないコードを残さない', () => {
+test('i18n.js の err.* に、後端が返さないコードを残さない', () => {
   const gas = fs.readFileSync(path.join(ROOT, 'apps-script/Code.gs'), 'utf8');
   const orphans = errorTextKeys().filter(
     (key) => !(key in NOT_LITERAL_IN_GAS) && !gas.includes(`'${key}'`));
 
   assert.deepEqual(orphans, [],
-    '後端が返さない error コードが auth.js の表に残っている: ' + orphans.join(', '));
+    '後端が返さない error コードが i18n.js の err.* に残っている: ' + orphans.join(', '));
 });
