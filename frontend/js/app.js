@@ -171,17 +171,6 @@
     }, 0);
   }
   /**
-   * bands:[{id,start,end}] を parseServerValue と同じ日本語ラベル表記に組み立てる
-   * （Code.gs の dayOverlapData_/adminWeek_ が返す text はこの表記ではなく
-   * "10:00 15:00 / 17:00 24:00" という時刻そのままの形式——同僚の班別が
-   * 自分の行だけ日本語ラベルで同僚の行は時刻のまま、という表示の不一致を防ぐため、
-   * bands が届く経路（state.all/state.overlaps）では必ずこちらを使う）。
-   */
-  function bandsLabel(bands) {
-    if (!bands || !bands.length) return '';
-    return bands.map(function (b) { return (b.id && BAND_LABEL[b.id]) || (b.start + '-' + b.end); }).join('・');
-  }
-  /**
    * 確定シフト（confirmedWeekData_ の text。bands を持たず、同じ時刻そのまま形式）
    * を同じラベル表記に揃える。parseServerValue は時刻ペアをセパレータ無関係に
    * 拾えるので、そのまま通せば流用できる（休み等、時刻が無い文字列はそのまま返す）。
@@ -189,6 +178,19 @@
   function relabelConfirmedText(text) {
     const parsed = parseServerValue(text);
     return (parsed && !parsed.off) ? parsed.text : text;
+  }
+  /** "10:00" → "10"（分が00のときだけ省略。狭い場所向けの短縮表記） */
+  function shortHour(hhmm) {
+    return hhmm.endsWith(':00') ? hhmm.slice(0, -3) : hhmm;
+  }
+  /**
+   * 01（次期編集の日付カード）・02（班表反映預覽）はバンド名（ランチ・早番）
+   * ではなく時刻で表示する（ユーザー指示）。休み・未提出はここでは扱わない
+   * （呼び出し側で別に出す）。
+   */
+  function bandsTimeLabel(bands) {
+    if (!bands || !bands.length) return '';
+    return bands.map(function (b) { return shortHour(b.start) + '-' + shortHour(b.end); }).join('・');
   }
 
   /* ---------------- dom shortcuts ---------------- */
@@ -1594,45 +1596,52 @@
   /* ---------------- 7-day strip ---------------- */
 
   /**
-   * Q28: 14日を縦に連続表示（タブにしない）。第2週の境目に見出しを挟む。
-   * 1日1行（.day-row）、タップで下のバンドトグルシートを開く。
+   * Q28: 14日を2週ぶん、週ごとに横並びの日付カードで表示する（タブにしない。
+   * 両週とも常に見えるので第2週を開き忘れる事故は防げる。ユーザー指示により
+   * 縦リストから既存店の日付カード風レイアウトに変更）。タップで下の
+   * バンドトグルシートを開く。
    */
-  const dayList = $('dayList');
-  function weekHeadingEl(n, days) {
-    const el = document.createElement('div');
-    el.className = 'week-heading';
-    el.innerHTML = `第${n}週<span class="wh-range">（${fmtMD(days[0])}〜${fmtMD(days[days.length - 1])}）</span>`;
-    return el;
-  }
-  function renderDayList() {
-    dayList.innerHTML = '';
-    state.days.forEach(function (d, i) {
-      if (i === 0) dayList.appendChild(weekHeadingEl(1, state.days.slice(0, 7)));
-      if (i === 7) dayList.appendChild(weekHeadingEl(2, state.days.slice(7, 14)));
-
+  /** 1週ぶん（7枚）の日付カードを .day-strip に描く */
+  function renderDayStripWeek(container, days) {
+    container.innerHTML = '';
+    let prevMonth = null;
+    days.forEach(function (d) {
       const key = ymd(d);
       const w = d.getDay();
       const r = state.requests[key];
       const hasEntry = !!r;
-      const statusText = r ? (r.off ? '休み' : r.text) : '未提出';
+      // ユーザー指示：バンド名（ランチ・早番）ではなく時刻で表示する
+      const markText = r ? (r.off ? '休み' : bandsTimeLabel(r.bands)) : '';
 
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'day-row' + (hasEntry ? ' has-entry' : '') + (state.weekErrors[key] ? ' unavailable' : '');
-      // Phase4レビューの通り、土日も .dr-dow は --ink-3 のまま（色に頼らず曜日の文字で伝える）
-      row.innerHTML =
-        `<span class="dr-date"><span class="dr-dow">${DOW_ZH[w]}</span>`
-        + `<span class="dr-dnum">${fmtMD(d)}</span></span>`
-        + `<span class="dr-status${hasEntry ? '' : ' is-empty'}">${esc(statusText)}</span>`;
-      row.onclick = function () {
+      const month = d.getMonth() + 1;
+      const monthText = (prevMonth !== null && month !== prevMonth) ? `${month}月` : '';
+      prevMonth = month;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'day-card'
+        + (hasEntry ? (r.off ? ' has-off' : ' has-shift') : '')
+        + (state.weekErrors[key] ? ' unavailable' : '');
+      card.innerHTML =
+        `<span class="dow">${DOW_ZH[w]}</span><span class="mnum">${monthText}</span>`
+        + `<span class="dnum">${d.getDate()}</span><span class="mark">${esc(markText)}</span>`;
+      card.onclick = function () {
         if (state.weekErrors[key]) {
           alert('這天所屬的月份分頁還沒建立，請先請店長建立分頁。');
           return;
         }
         openSheet(d);
       };
-      dayList.appendChild(row);
+      container.appendChild(card);
     });
+  }
+  function renderDayList() {
+    const week1 = state.days.slice(0, 7);
+    const week2 = state.days.slice(7, 14);
+    $('dayListHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('dayListHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+    renderDayStripWeek($('dayStrip1'), week1);
+    renderDayStripWeek($('dayStrip2'), week2);
   }
 
   /* ---------------- bottom sheet：バンドトグル（Q19/Q20/Q49） ---------------- */
@@ -1796,7 +1805,7 @@
         const entry = (state.all[key] || []).find(function (m) { return m.name === person.name; });
         const isOverlap = (state.overlaps[key] || []).some(function (m) { return m.name === person.name; });
         if (!entry || !entry.text) { cells += `<td>　</td>`; }
-        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${esc(entry.bands && entry.bands.length ? bandsLabel(entry.bands) : entry.text)}</td>`;
+        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${esc(entry.bands && entry.bands.length ? bandsTimeLabel(entry.bands) : entry.text)}</td>`;
       });
       tr.innerHTML = cells;
       table.appendChild(tr);
@@ -1811,7 +1820,7 @@
       const isOverlap = !!state.overlaps[key];
       if (!r) { cells += `<td>　</td>`; }
       else if (r.off) { cells += `<td class="off new">休</td>`; }
-      else { cells += `<td class="new${isOverlap ? ' overlap' : ''}">${esc(r.text)}</td>`; }
+      else { cells += `<td class="new${isOverlap ? ' overlap' : ''}">${esc(bandsTimeLabel(r.bands))}</td>`; }
     });
     tr.innerHTML = cells;
     table.appendChild(tr);

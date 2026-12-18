@@ -135,13 +135,16 @@ window.APP_AUTH_MODE = 'liff';
 
     <div class="tab-panel" id="tabShift">
 
-    <!-- Q28/Q29/Q38: 編集領域＝次期ブロック（14日、縦リスト。タブにしない）を上部に -->
+    <!-- Q28/Q29/Q38: 編集領域＝次期ブロック（14日、週ごとに横並びの日付カード。タブにしない）を上部に -->
     <div class="section">
       <div class="section-title"><span class="num">01</span><h2>點選次期希望上班的日子</h2></div>
       <p class="week-note" id="weekNote"></p>
       <button class="btn-copy-week" id="copyLastBlockBtn"><span class="i i-repeat" aria-hidden="true"></span>套用前期的班表</button>
       <p class="copy-week-hint">只會填還空著的日子，已經填好的不會被改掉。</p>
-      <div class="day-list" id="dayList"></div>
+      <div class="week-heading" id="dayListHead1"></div>
+      <div class="day-strip" id="dayStrip1"></div>
+      <div class="week-heading" id="dayListHead2"></div>
+      <div class="day-strip" id="dayStrip2"></div>
     </div>
 
     <!-- STEP 2: preview（自己 + 全體同事，重疊的時段會標色） -->

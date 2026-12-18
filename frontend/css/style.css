@@ -559,8 +559,9 @@ table.admin-matrix th.total-col{ color:var(--board-ink-2); font-weight:400; }
 .day-strip{ display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
 .day-card{
   background:var(--paper-2); border:1px solid var(--rule); border-radius:var(--r-ctl);
-  padding:8px 4px; text-align:center; cursor:pointer;
+  padding:8px 4px; text-align:center; cursor:pointer; width:100%;
   display:flex; flex-direction:column; align-items:center; gap:4px;
+  font-family:'Noto Sans TC', sans-serif;
   transition:background-color 140ms var(--ease), border-color 140ms var(--ease);
 }
 .day-card .dow{ font-size:12px; color:var(--ink-3); }
@@ -780,6 +781,11 @@ table.pay-table tr.pay-total td{ color:var(--chili-on-board); font-weight:500; b
 }
 .band-btn.is-on{ background:var(--ink); border-color:var(--ink); }
 .band-btn.is-on .b-name,.band-btn.is-on .b-time{ color:var(--paper); }
+/* 休みボタンは未選択のときから青系で目立たせる（ユーザー指示）。
+   文字色は --ink のまま（--off を文字色にすると --paper-2 上で3.789:1しか
+   出ず4.5:1を割るため——Phase4レビューで .dr-dow.sat/.sun に使うのを
+   避けたのと同じ理由）。縁取りは非テキストの3:1要件を満たすので青でよい。 */
+.band-btn.band-off{ background:rgba(91,122,150,.10); border-color:var(--off); }
 .band-btn.band-off.is-on{ background:var(--off); border-color:transparent; }
 .band-btn.band-off.is-on .b-name,.band-btn.band-off.is-on .b-time{ color:#fff; }
 /* 3バンド全選択（18時間）は拒否せず警告のみ。表示は既存の .note.is-warn を使う。 */
