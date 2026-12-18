@@ -9,18 +9,18 @@
  * UI 與流程完全相同，方便還沒部署後端時開發預覽。
  */
 const CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbx-Axw76Y-HCta-EzUB2A9f3E7Ui3t8ZYYhkszc2rXHRDELbF3aCO3TDa3udWIfV-EJVQ/exec',
+  API_URL: 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL',
   // Apps Script 的 setupProperties() 裡的 API_TOKEN，兩邊必須完全一致
-  API_TOKEN: 'ming-ramen-wappIHGbTNhHPF8BgToxVz-G',
+  API_TOKEN: 'PASTE_YOUR_API_TOKEN',
 
   // Google Cloud Console > API 和服務 > 憑證 > OAuth 用戶端 ID（網頁應用程式）
   // Authorized JavaScript origins 需要包含 GitHub Pages 網址與本機開發網址。
-  GOOGLE_CLIENT_ID: '210207629281-288kjvq3qes9651a3udsnojnicqc00f7.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: 'PASTE_YOUR_GOOGLE_OAUTH_CLIENT_ID',
 
   // LINE Developers > **LINE 登入頻道** > LIFF 分頁 > 新增的 LIFF App 的 LIFF ID
   // （形如 2006xxxxxx-AbCdEfGh）。必須掛在 LINE 登入頻道底下，因為後端驗證
   // id_token 時是拿 LINE_LOGIN_CHANNEL_ID 去對 aud。
-  LIFF_ID: '2011630703-6S09aJvX',
+  LIFF_ID: 'PASTE_YOUR_LIFF_ID',
 };
 
 const isConfigured = !!CONFIG.API_URL && !CONFIG.API_URL.includes('PASTE_');

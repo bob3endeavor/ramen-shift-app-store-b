@@ -35,6 +35,10 @@
  */
 const SPREADSHEET_ID = '';
 
+/** 店名。ヘルスチェック応答（?action=ping）など、GAS 側が文面に出す唯一の箇所。
+ *  変更するときは tools/set-store-name.mjs 実行後にここも揃っているか確認する。 */
+const STORE_NAME = 'Ming Ramen Bar';
+
 const STAFF_START_ROW = 3;   // 員工資料從第 3 列開始
 const NAME_COL = 1;          // A 欄 = 姓名
 const EMAIL_COL = 2;         // B 欄 = Email（首次登入綁定後寫入）
@@ -3108,7 +3112,7 @@ function doGet(e) {
     if (action === 'ping') {
       return jsonOut_({
         ok: true,
-        message: 'Ming Ramen Bar Shift API is running',
+        message: STORE_NAME + ' Shift API is running',
         version: CODE_VERSION,
       });
     }
