@@ -1,17 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  estIncome, progressPct, remainingAmount, remainingHours, shiftsNeeded, namedShiftTypes,
+  estIncome, progressPct, remainingAmount, remainingHours, shiftsNeeded, namedBandTypes,
 } = require('../frontend/js/pay-sim.js');
-
-const PRESETS = [
-  { key: 'morning', name: '早班', start: '10:30', end: '15:30' },
-  { key: 'midlate', name: '下午晚班', start: '15:30', end: null },
-  { key: 'late', name: '晚班', start: '17:30', end: null },
-  { key: 'full', name: '全班', start: '10:30', end: null },
-];
-// frontend/js/app.js の dayMax と同じ規則（金=5・土=6 は 22:00 閉店）
-function dayMax(d) { const w = d.getDay(); return (w === 5 || w === 6) ? '22:00' : '21:30'; }
 
 test('estIncome: 60分・時薪200元 -> 200元', () => {
   assert.equal(estIncome(60, 200), 200);
@@ -89,50 +80,62 @@ test('shiftsNeeded: 残りがマイナスなら0', () => {
   assert.equal(shiftsNeeded(-100, 200), 0);
 });
 
-test('namedShiftTypes: 固定時刻の班（早班）は複数日でも1種類にまとめ、次数を数える', () => {
+/*
+ * namedBandTypes: store-b の confirmedMonthEntries_（Code.gs）が返す
+ * entries は {date, day, bands:[{id,start,end}], minutes} の形（固定3バンド、
+ * Q19）。旧 namedShiftTypes は {start,end} の単一範囲＋presets/dayMax 一致で
+ * 名前を付けていたが、PRESET_DEFS/dayMax ごと app.js から削除したため
+ * （Phase 5 項目2）、band の組み合わせ（Q39 と同じ「バンドIDの集合」）で
+ * グルーピングし、固定の日本語ラベル（Q15）で名前を付ける方式に書き換えた。
+ */
+test('namedBandTypes: 同じバンド1個の日は複数日でも1種類にまとめ、次数を数える', () => {
   const entries = [
-    { date: '2026-11-02', day: 2, start: '10:30', end: '15:30', minutes: 300 },
-    { date: '2026-11-09', day: 9, start: '10:30', end: '15:30', minutes: 300 },
+    { date: '2026-11-02', day: 2, bands: [{ id: 'lunch', start: '10:00', end: '15:00' }], minutes: 300 },
+    { date: '2026-11-09', day: 9, bands: [{ id: 'lunch', start: '10:00', end: '15:00' }], minutes: 300 },
   ];
-  const types = namedShiftTypes(entries, PRESETS, dayMax);
+  const types = namedBandTypes(entries);
   assert.equal(types.length, 1);
-  assert.deepEqual(types[0], { start: '10:30', end: '15:30', minutes: 300, count: 2, name: '早班' });
+  assert.equal(types[0].name, 'ランチ');
+  assert.equal(types[0].count, 2);
+  assert.deepEqual(types[0].bands, [{ id: 'lunch', start: '10:00', end: '15:00' }]);
 });
 
-test('namedShiftTypes: end:null の班は平日と週末で終業時刻が違うため別種として数える', () => {
+test('namedBandTypes: 複数バンドの日はバンドIDの組み合わせで別種として数え、名前は「・」で連結する', () => {
   const entries = [
-    { date: '2026-11-02', day: 2, start: '15:30', end: '21:30', minutes: 360 }, // 月曜
-    { date: '2026-11-07', day: 7, start: '15:30', end: '22:00', minutes: 390 }, // 土曜
+    {
+      date: '2026-11-02', day: 2, minutes: 720,
+      bands: [{ id: 'lunch', start: '10:00', end: '15:00' }, { id: 'early', start: '17:00', end: '24:00' }],
+    },
   ];
-  const types = namedShiftTypes(entries, PRESETS, dayMax);
-  assert.equal(types.length, 2);
-  assert.ok(types.every(function (t) { return t.name === '下午晚班'; }));
-  const byEnd = Object.fromEntries(types.map(function (t) { return [t.end, t.count]; }));
-  assert.deepEqual(byEnd, { '21:30': 1, '22:00': 1 });
-});
-
-test('namedShiftTypes: どの preset にも一致しない時間帯は name:null（時間帯のみ表示）', () => {
-  const entries = [{ date: '2026-11-02', day: 2, start: '11:00', end: '14:00', minutes: 180 }];
-  const types = namedShiftTypes(entries, PRESETS, dayMax);
+  const types = namedBandTypes(entries);
   assert.equal(types.length, 1);
-  assert.equal(types[0].name, null);
+  assert.equal(types[0].name, 'ランチ・早番');
 });
 
-test('namedShiftTypes: 出現回数が多い順、同数なら開始時刻の早い順', () => {
+test('namedBandTypes: 未知のバンド（id:null、店長の手打ちなど）は時刻をそのまま名前にする', () => {
   const entries = [
-    { date: '2026-11-02', day: 2, start: '17:30', end: '21:30', minutes: 240 }, // 晚班 x1
-    { date: '2026-11-03', day: 3, start: '10:30', end: '15:30', minutes: 300 }, // 早班 x2
-    { date: '2026-11-09', day: 9, start: '10:30', end: '15:30', minutes: 300 },
+    { date: '2026-11-02', day: 2, minutes: 180, bands: [{ id: null, start: '11:00', end: '14:00' }] },
   ];
-  const types = namedShiftTypes(entries, PRESETS, dayMax);
-  assert.deepEqual(types.map(function (t) { return t.name; }), ['早班', '晚班']);
+  const types = namedBandTypes(entries);
+  assert.equal(types.length, 1);
+  assert.equal(types[0].name, '11:00-14:00');
 });
 
-test('namedShiftTypes: 確定実績が0件なら空配列', () => {
-  assert.deepEqual(namedShiftTypes([], PRESETS, dayMax), []);
+test('namedBandTypes: 出現回数が多い順、同数なら名前の昇順', () => {
+  const entries = [
+    { date: '2026-11-02', day: 2, minutes: 420, bands: [{ id: 'early', start: '17:00', end: '24:00' }] },
+    { date: '2026-11-03', day: 3, minutes: 300, bands: [{ id: 'lunch', start: '10:00', end: '15:00' }] },
+    { date: '2026-11-09', day: 9, minutes: 300, bands: [{ id: 'lunch', start: '10:00', end: '15:00' }] },
+  ];
+  const types = namedBandTypes(entries);
+  assert.deepEqual(types.map(function (t) { return t.name; }), ['ランチ', '早番']);
 });
 
-test('namedShiftTypes: start/end が読めない行は無視する', () => {
-  const entries = [{ date: '2026-11-02', day: 2, start: '', end: '', minutes: 0 }];
-  assert.deepEqual(namedShiftTypes(entries, PRESETS, dayMax), []);
+test('namedBandTypes: 確定実績が0件なら空配列', () => {
+  assert.deepEqual(namedBandTypes([]), []);
+});
+
+test('namedBandTypes: bands が空・無い行は無視する', () => {
+  assert.deepEqual(namedBandTypes([{ date: '2026-11-02', day: 2, bands: [], minutes: 0 }]), []);
+  assert.deepEqual(namedBandTypes([{ date: '2026-11-02', day: 2, minutes: 0 }]), []);
 });

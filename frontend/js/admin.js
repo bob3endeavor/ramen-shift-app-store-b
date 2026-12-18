@@ -43,17 +43,40 @@
   function fmtMD(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
   function toMin(s) { const [h, m] = s.split(':').map(Number); return h * 60 + m; }
 
+  /**
+   * セルの生値 → {off, bands:[{id,start,end}], text}（Code.gs の
+   * parseShiftCell_ と同じ形。Q19: 固定3バンド。app.js の同名関数と対応）。
+   */
   function parseServerValue(raw) {
     if (!raw) return null;
     const t = String(raw).trim();
     if (!t) return null;
-    // Q30: 正式表記は「休み」。「排休」は後方互換として寛容に読む。
-    if (t.startsWith('休み') || t.startsWith('排休')) return { off: true, text: '休', raw: 'off' };
-    const times = t.match(/\d{1,2}:\d{2}/g);
-    if (times && times.length >= 2) {
-      return { off: false, text: `${times[0]}–${times[1]}`, start: times[0], end: times[1] };
+    // Q30: 正式表記は「休み」。「排休」「day off」は後方互換として寛容に読む。
+    if (t.indexOf('休み') === 0 || t.indexOf('排休') === 0 || /day\s*off/i.test(t)) {
+      return { off: true, bands: [], text: '休み' };
     }
-    return null;
+    const SHIFT_BANDS = { lunch: ['10:00', '15:00'], early: ['17:00', '24:00'], late: ['00:00', '06:00'] };
+    const BAND_LABEL = { lunch: 'ランチ', early: '早番', late: '遅番' };
+    const pad2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    const norm = function (s) { const p = s.split(':').map(Number); return pad2(p[0]) + ':' + pad2(p[1]); };
+    const rawTimes = t.match(/\d{1,2}:\d{2}/g);
+    if (!rawTimes || rawTimes.length < 2) return null;
+    const times = rawTimes.map(norm);
+    const bands = [];
+    for (let i = 0; i + 1 < times.length; i += 2) {
+      const s = times[i], e = times[i + 1];
+      const id = Object.keys(SHIFT_BANDS).find(function (k) { return SHIFT_BANDS[k][0] === s && SHIFT_BANDS[k][1] === e; }) || null;
+      bands.push({ id: id, start: s, end: e });
+    }
+    const text = bands.map(function (b) { return (b.id && BAND_LABEL[b.id]) || (b.start + '-' + b.end); }).join('・');
+    return { off: false, bands: bands, text: text };
+  }
+  /** バンド配列の合計分数（Code.gs の shiftMinutes_ と同じ） */
+  function bandsMinutes(bands) {
+    return (bands || []).reduce(function (sum, b) {
+      const mins = toMin(b.end) - toMin(b.start);
+      return sum + (mins > 0 ? mins : 0);
+    }, 0);
   }
 
   /** 以「本週一」為基準，offset 週後的 Mon..Sun */
@@ -349,8 +372,7 @@
         if (!parsed) { cells += `<td>　</td>`; return; }
         if (parsed.off) { cells += `<td class="off">休</td>`; return; }
 
-        const mins = toMin(parsed.end) - toMin(parsed.start);
-        if (mins > 0) minutes += mins;
+        minutes += bandsMinutes(parsed.bands);
         cells += `<td>${parsed.text}</td>`;
       });
 

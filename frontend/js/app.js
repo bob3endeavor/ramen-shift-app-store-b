@@ -92,24 +92,49 @@
     if (role.includes('支援')) return 'support';
     return 'pt';
   }
+  /**
+   * セルの生値 → {off, bands:[{id,start,end}], text}（Code.gs の
+   * parseShiftCell_ と同じ形。Q19: 固定3バンド）。複数バンドを両方とも
+   * 見落とさないよう、時刻は2個ずつ組にしてすべて読む（Phase 2 の最大の
+   * 事故リスクと同じ落とし穴を前端側でも踏まないため）。
+   * SHIFT_BANDS/BAND_LABEL はこの関数に閉じている（bootstrap を待たずに
+   * デモモードや保存直後の即時表示でも使えるようにするため。Code.gs と
+   * 同じ値を手で揃える＝両者の時刻定義を変えるときはここも直す必要がある）。
+   */
   function parseServerValue(raw) {
     if (!raw) return null;
     const t = String(raw).trim();
     if (!t) return null;
-    // Q30: 正式表記は「休み」。「排休」は後方互換として寛容に読む。
-    if (t.startsWith('休み') || t.startsWith('排休')) return { off: true, text: '休み', raw: 'off' };
-    const times = t.match(/\d{1,2}:\d{2}/g);
-    if (times && times.length >= 2) {
-      const s = times[0], e = times[1];
-      return { off: false, text: `${s}–${e}`, raw: `${s}-${e}` };
+    // Q30: 正式表記は「休み」。「排休」「day off」は後方互換として寛容に読む。
+    if (t.indexOf('休み') === 0 || t.indexOf('排休') === 0 || /day\s*off/i.test(t)) {
+      return { off: true, bands: [], text: '休み' };
     }
-    return null;
+    const SHIFT_BANDS = { lunch: ['10:00', '15:00'], early: ['17:00', '24:00'], late: ['00:00', '06:00'] };
+    const BAND_LABEL = { lunch: 'ランチ', early: '早番', late: '遅番' };
+    const pad2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    const norm = function (s) { const p = s.split(':').map(Number); return pad2(p[0]) + ':' + pad2(p[1]); };
+    const rawTimes = t.match(/\d{1,2}:\d{2}/g);
+    if (!rawTimes || rawTimes.length < 2) return null;
+    const times = rawTimes.map(norm);
+    const bands = [];
+    for (let i = 0; i + 1 < times.length; i += 2) {
+      const s = times[i], e = times[i + 1];
+      const id = Object.keys(SHIFT_BANDS).find(function (k) { return SHIFT_BANDS[k][0] === s && SHIFT_BANDS[k][1] === e; }) || null;
+      bands.push({ id: id, start: s, end: e });
+    }
+    const text = bands.map(function (b) { return (b.id && BAND_LABEL[b.id]) || (b.start + '-' + b.end); }).join('・');
+    return { off: false, bands: bands, text: text };
   }
-  function rangesOverlap(a, b) { return a[0] < b[1] && b[0] < a[1]; }
-  function parseRange(v) {
-    if (!v || v === 'off') return null;
-    const [s, e] = v.split('-');
-    return [toMin(s), toMin(e)];
+  /** 自分のバンドIDと相手のバンド配列に共通するものがあるか（Q39：集合積） */
+  function sharesBand(myBandIds, bands) {
+    return (bands || []).some(function (b) { return b.id && myBandIds.indexOf(b.id) !== -1; });
+  }
+  /** バンド配列の合計分数（Code.gs の shiftMinutes_ と同じ：idの有無に関わらず start/end で数える） */
+  function bandsMinutes(bands) {
+    return (bands || []).reduce(function (sum, b) {
+      const mins = toMin(b.end) - toMin(b.start);
+      return sum + (mins > 0 ? mins : 0);
+    }, 0);
   }
 
   /* ---------------- dom shortcuts ---------------- */
