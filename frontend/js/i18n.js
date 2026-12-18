@@ -23,6 +23,7 @@ const I18N = (function () {
       'common.signOut': 'ログアウト',
       'common.confirm': '確認',
       'common.cancel': 'キャンセル',
+      'common.errorPrefix': 'エラー：',
 
       'err.missing_id_token': 'ログインしていません。もう一度 Google アカウントでログインしてください。',
       'err.invalid_token': 'ログイン情報が無効です。もう一度ログインしてください。',
@@ -276,7 +277,7 @@ const I18N = (function () {
       'liff.table.hours': '勤務時間',
       'liff.table.estIncome': '推定収入',
       'liff.table.total': '合計',
-      'liff.submitBar.count': '選択中：{name}　計 {n} 日',
+      'liff.submitBar.count': '選択中：<b>{name}</b>　計 <b>{n}</b> 日',
       'liff.submitBtn': 'シフトを提出',
       'liff.sheet.subtitle': '班を選択してください（複数選択可）。または「休み」を選択してください',
       'liff.bandWarnNote': '3つの班すべてを選択すると18時間になります。提出は可能です。',
@@ -348,6 +349,7 @@ const I18N = (function () {
       'common.signOut': '登出',
       'common.confirm': '確認',
       'common.cancel': '取消',
+      'common.errorPrefix': '錯誤：',
 
       'err.missing_id_token': '尚未登入，請重新使用 Google 帳號登入。',
       'err.invalid_token': '登入憑證無效，請重新登入。',
@@ -601,7 +603,7 @@ const I18N = (function () {
       'liff.table.hours': '工時',
       'liff.table.estIncome': '預估收入',
       'liff.table.total': '總計',
-      'liff.submitBar.count': '已選擇：{name}　共 {n} 天',
+      'liff.submitBar.count': '已選擇：<b>{name}</b>　共 <b>{n}</b> 天',
       'liff.submitBtn': '送出班表',
       'liff.sheet.subtitle': '請選擇班別（可複選），或選擇休み',
       'liff.bandWarnNote': '若選擇全部3個班別，工時會變成18小時。仍然可以送出。',

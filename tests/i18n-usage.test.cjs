@@ -76,3 +76,61 @@ test('frontend/*.html は最低1箇所 data-i18n を持つ（翻訳対象から�
   });
   assert.deepEqual(missing, [], 'data-i18n が1つも無い画面: ' + missing.join(', '));
 });
+
+/**
+ * Final review (Phase 6, range 8032dd3..8aa9f4e) Important #2 の fix。
+ * <head> の致命的エラー表示は i18n.js より先に（かつ i18n.js 未着時にも）
+ * 動く必要があるため、I18N が無ければ中文の既定文言へ安全側に倒れる形を
+ * 固定する。
+ */
+test('致命的エラー表示の prefix は I18N.t 経由（フォールバック付き）で、ハードコードされた中文リテラルが残っていない', () => {
+  const offenders = [];
+  htmlFiles().forEach((file) => {
+    const src = fs.readFileSync(file, 'utf8');
+    if (/el\.textContent\s*=\s*'錯誤：'\s*\+\s*msg/.test(src)) offenders.push(path.basename(file));
+  });
+  assert.deepEqual(offenders, [], 'ハードコードされた錯誤：が残っている: ' + offenders.join(', '));
+
+  // ui-kit.html はカタログ専用でこの致命的エラー処理自体を持たないため対象外
+  ['index.html', 'admin.html', 'liff-shift.html'].forEach((name) => {
+    const src = fs.readFileSync(path.join(FRONTEND, name), 'utf8');
+    assert.match(
+      src,
+      /typeof I18N !== 'undefined' \? I18N\.t\('common\.errorPrefix'\) : '錯誤：'/,
+      `${name} に I18N.t('common.errorPrefix') フォールバックが無い`,
+    );
+  });
+});
+
+/**
+ * Final review (Phase 6) Important #1 の fix。
+ * 旧 UI は已選擇：<b>name</b>　共 <b>n</b> 天 で姓名・日数だけ強調していた
+ * （style.css の .submit-bar .count b が前提にしているルール）。
+ * i18n化で <b> が辞書の値から消えると、同じ CSS ルールが死に、
+ * 画面で一番見る数字の強調が静かに消える。
+ */
+test('liff.submitBar.count は ja/zh とも <b> で氏名と日数を強調する', () => {
+  ['ja', 'zh'].forEach((lang) => {
+    const v = I18N.DICT[lang]['liff.submitBar.count'];
+    assert.match(v, /<b>\{name\}<\/b>/, `${lang}: {name} が <b> で囲われていない`);
+    assert.match(v, /<b>\{n\}<\/b>/, `${lang}: {n} が <b> で囲われていない`);
+  });
+});
+
+/**
+ * Final review (Phase 6) Important #3 の fix。
+ * Q22（既定=日本語）は画面UIが対象だが、<title> も含め既定表示が
+ * 中文のまま残っていたのは見落とし——店名（Phase 7 の一括置換対象）は
+ * そのまま残し、サフィックスだけ日本語にする。
+ */
+test('<title> は店名はそのまま、サフィックスは日本語既定になっている', () => {
+  const expected = {
+    'index.html': 'MOTONARI台北京站店｜シフト管理システム',
+    'admin.html': 'MOTONARI台北京站店｜シフト管理（管理者）',
+    'liff-shift.html': 'MOTONARI台北京站店｜シフト希望申請',
+  };
+  Object.keys(expected).forEach((name) => {
+    const src = fs.readFileSync(path.join(FRONTEND, name), 'utf8');
+    assert.match(src, new RegExp(`<title>${expected[name]}</title>`), `${name} の <title> が未修正`);
+  });
+});

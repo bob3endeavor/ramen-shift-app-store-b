@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>MOTONARI台北京站店｜排班管理（管理員）</title>
+<title>MOTONARI台北京站店｜シフト管理（管理者）</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&family=Noto+Sans+TC:wght@400;500;700;900&family=DotGothic16&display=swap" rel="stylesheet">
@@ -21,7 +21,7 @@
       el.className = 'fatal-error';
       (document.body || document.documentElement).appendChild(el);
     }
-    el.textContent = '錯誤：' + msg;
+    el.textContent = (typeof I18N !== 'undefined' ? I18N.t('common.errorPrefix') : '錯誤：') + msg;
     el.style.display = 'block';
   }
   window.addEventListener('error', function (e) {
