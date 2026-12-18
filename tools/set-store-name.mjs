@@ -49,6 +49,19 @@ function usageAndExit() {
 const storeName = (process.argv[2] || '').trim();
 if (!storeName) usageAndExit();
 
+// 置換先は JS の単引用符リテラル（Code.gs・config.js 等）・JSON 文字列
+// （package.json）・HTML（<title> 等）に直接差し込まれる。引用符や
+// & < > を許すと、そのファイルの構文ごと壊れて中途半端に置換された
+// 状態で止まる（元に戻すのも書き直すのも難しい一発勝負の実行なので、
+// 壊れる前に拒否する）。
+const FORBIDDEN = /['"&<>]/;
+if (FORBIDDEN.test(storeName)) {
+  console.error(`✗ 店名に使えない文字が含まれている: ${storeName}`);
+  console.error("  引用符（' \") や & < > は、置換先の JS/JSON/HTML の構文を壊す。");
+  console.error('  それらを含まない表記で実行し直すこと。');
+  process.exit(1);
+}
+
 let totalHits = 0;
 const touched = [];
 

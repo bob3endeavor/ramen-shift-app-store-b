@@ -71,10 +71,12 @@ function setupProperties() {
   const values = {
     // 跟 frontend/js/config.js 的 API_TOKEN 必須完全一致
     // （這組本來就會隨 config.js 送到瀏覽器，不算祕密）
-    API_TOKEN: 'ming-ramen-wappIHGbTNhHPF8BgToxVz-G',
+    // ⚠ 這個 repo 是公開的 fork，不寫實際值：寫死在這裡的話，誰都還沒
+    //    填自己的 config.js 之前，就會先繼承到 fork 來源那家店的金鑰。
+    API_TOKEN: 'PASTE_API_TOKEN_IN_SCRIPT_PROPERTIES',
 
     // 跟 frontend/js/config.js 的 GOOGLE_CLIENT_ID 必須完全一致
-    GOOGLE_CLIENT_ID: '210207629281-288kjvq3qes9651a3udsnojnicqc00f7.apps.googleusercontent.com',
+    GOOGLE_CLIENT_ID: 'PASTE_GOOGLE_CLIENT_ID_IN_SCRIPT_PROPERTIES',
 
     // ⚠ 管理員 Email 不寫在這裡：這個 repo 是公開的，寫進來會被拿去發垃圾信。
     // 請直接在「專案設定 > 指令碼屬性」新增 ADMIN_EMAILS，
@@ -370,8 +372,8 @@ function locateDate_(dateStr) {
 }
 
 /**
- * 讀取某分頁的員工名單（職稱、姓名、Email、所在列）
- * 一次讀 A:C 整塊，遇到第一個空白姓名即停止。
+ * 讀取某分頁的員工名單（姓名、Email、所在列）
+ * 一次讀 A:B 整塊，遇到第一個空白姓名即停止。
  * 同一次執行內對同一分頁只讀一次（一週 7 天多半落在同一個分頁）。
  */
 const __rosterCache = {};
@@ -477,7 +479,7 @@ const SETUP_STAFF = [
 /**
  * 建立新月份分頁時要寫入的名單。
  *
- * **優先沿用現有分頁的名單（連 C 欄 Email 一起帶過去）**，
+ * **優先沿用現有分頁的名單（連 B 欄 Email 一起帶過去）**，
  * 只有在一個排班分頁都還沒有時，才退回用上面的 SETUP_STAFF。
  *
  * 這件事很重要：人員異動是直接改試算表，不會回頭改 SETUP_STAFF。
@@ -822,7 +824,7 @@ function manualClearOldWeekendBg() {
 /**
  * 在目前這個（新的）試算表裡建立「本月」與「下個月」的排班分頁，
  * 版面與既有試算表一致：
- *   第 1 列：A=職稱 B=姓名 C=Email，D 欄之後是日期 1..月底
+ *   第 1 列：A=姓名 B=Email，C 欄之後是日期 1..月底
  *   第 2 列：星期
  *   第 3 列起：員工資料
  *
@@ -1027,7 +1029,7 @@ function notifyMonthSheetCreated_(names) {
   const text = [
     '🗓️ 已自動建立排班分頁：' + names.join('、'),
     '名單沿用上一個月（' + people + ' 人），員工現在就可以選這些月份的班。',
-    '有人員異動的話，請直接在新分頁的 A／B 欄調整。',
+    '有人員異動的話，請直接在新分頁的 A 欄調整。',
     first ? '👉 ' + sheetUrl_(first) : '',
   ].filter(Boolean).join('\n');
 
@@ -1082,7 +1084,7 @@ function monthSheetTriggerInstalled_() {
 }
 
 /**
- * 既にある全部の排班分頁で Email 欄（C 欄）を隠す。
+ * 既にある全部の排班分頁で Email 欄（B 欄）を隠す。
  *
  * Email はシステムが身分を引くために持っているだけで、店長が見るものでは
  * ない。班表を開いたときに邪魔なので隠す。**隠しても読み書きは普通にできる**
@@ -1090,7 +1092,7 @@ function monthSheetTriggerInstalled_() {
  *
  * 新しく作る分頁は createMonthSheet_ が最初から隠すので、これを実行するのは
  * 「今ある分頁をまとめて隠したい」一度きりでよい。何度実行しても安全。
- * （もう一度見たくなったら、試算表で B 欄と D 欄を選んで右クリック →
+ * （もう一度見たくなったら、試算表で A 欄と C 欄を選んで右クリック →
  *   「列を再表示」で戻せる）
  */
 function hideEmailColumn() {
@@ -1112,7 +1114,7 @@ function createMonthSheet_(ss, year, month) {
   if (ss.getSheetByName(name)) return null;
 
   const daysInMonth = new Date(year, month, 0).getDate();
-  const firstDataCol = EMAIL_COL + 1;            // D 欄
+  const firstDataCol = EMAIL_COL + 1;            // C 欄
   const lastCol = EMAIL_COL + daysInMonth;
   const sheet = ss.insertSheet(name);
 
@@ -2916,7 +2918,7 @@ function lineLinkPage_(ok, title, message, warn) {
  * そのまま API に載せてもらい、ここで検証する。
  *
  * Google 経路との違いは「何で人を特定するか」だけ：
- *   Google … 檢證済み Email → 試算表 C 欄
+ *   Google … 檢證済み Email → 試算表 B 欄
  *   LINE  … 檢證済み userId → 「LINE綁定」分頁
  * 特定できたあとは同じ「姓名」に収束するので、班表の読み書きから
  * 先のロジックは一切変わらない。
@@ -3008,7 +3010,7 @@ function resolveLineIdentity_(idToken) {
       auth: 'line',
       lineUserId: v.userId,
       email: '',
-      // LINE 経由では管理者権限そのものは与えない。名簿の C 欄 Email が
+      // LINE 経由では管理者権限そのものは与えない。名簿の B 欄 Email が
       // ADMIN_EMAILS にある人にだけ「管理頁への導線を出すか」を返す。
       // 導線を出すこと自体は何の権限も与えない —— admin.html 側は結局
       // Google ログインで ADMIN_EMAILS を確かめるので、ここが偽っていても
@@ -3039,7 +3041,7 @@ function resolveLineIdentity_(idToken) {
 
 /**
  * LINE 経路の初回綁定：選ばれた姓名とこの userId を対照表に書く。
- * Google 経路が C 欄に Email を書くのと同じ役目。
+ * Google 経路が B 欄に Email を書くのと同じ役目。
  */
 function linkLineAccount_(who, body) {
   const name = String(body.name || '').trim();
@@ -3291,7 +3293,7 @@ function employeeWeek_(who, dates) {
  * `matches` は、その中から「自分と重なる」同僚だけを抜き出したもの
  * （前端でそのセルだけ標色するために使う。要約パネルもこれを見る）。
  *
- * 全員分と言っても、返すのは姓名・職稱・班別の文字・bands だけ（Email は
+ * 全員分と言っても、返すのは姓名・班別の文字・bands だけ（Email は
  * 含まない）。bands を一緒に返すのは、前端が Q39 の「バンドごとに分けて
  * 列挙」（ランチ：A, B／早番：C, D）をここから組み立てるため。
  *
@@ -3421,7 +3423,7 @@ function handleGetConfirmedWeek_(who, p) {
 /**
  * 指定した日付の「確定済みセルだけ」を返す。
  * data[date][name] = { status:'off'|'confirmed', text } 。未確定のセルは含めない。
- * 返すのは姓名・職稱・班別だけ（Email は含まない）。
+ * 返すのは姓名・班別だけ（Email は含まない）。
  */
 function confirmedWeekData_(dates) {
   const data = {};
@@ -3716,7 +3718,7 @@ function weekSubtotal_(who, dates) {
   };
 }
 
-/** 管理員專用：全員姓名、職稱、Email */
+/** 管理員專用：全員姓名、Email */
 function handleGetAdminRoster_(who) {
   if (!who.isAdmin) return jsonOut_({ ok: false, error: 'admin_only' });
 
@@ -4181,19 +4183,19 @@ function doPost(e) {
 /**
  * 首次登入：姓名と LINE アカウントを対照表で結ぶ（LINE 経路だけ）。
  *
- * Google 経路の「姓名を自己申告して C 欄に Email を書く」綁定は廃止した
+ * Google 経路の「姓名を自己申告して B 欄に Email を書く」綁定は廃止した
  * （2026-10-18）。この Web App は誰でも叩けるため、よその Google
  * アカウントでも未綁定の姓名を名乗れて、その人の班表を読み書きできた。
  * 員工の入口は LINE（LIFF）だけなので、UI 側も使っていない経路だった。
  *
- * Google アカウントで員工を紐付けたいときは、店長が名單の C 欄に
+ * Google アカウントで員工を紐付けたいときは、店長が名單の B 欄に
  * Email を直接書く（それだけで resolveIdentity_ が本人を引ける）。
  */
 function handleLinkAccount_(who, body) {
   if (who.role === 'employee') {
     return jsonOut_({ ok: false, error: 'already_linked', name: who.name });
   }
-  // LINE（LIFF）経由は Email が無いので、C 欄ではなく対照表に書く
+  // LINE（LIFF）経由は Email が無いので、B 欄ではなく対照表に書く
   if (who.auth === 'line') return linkLineAccount_(who, body);
 
   return jsonOut_({ ok: false, error: 'bind_via_line_only' });
@@ -4480,15 +4482,16 @@ function selfTest() {
   eq('排休色(#d9d9d9)はoff判定', cellColorStatus_('#d9d9d9'), 'off');
 
   // --- 日付欄の位置は 1 行目から引く（位置で決め打ちしない。2026-12 の事故）
-  const shifted = ['職稱', '姓名', 'Email', '11/30', 1, 2, 3];
-  eq('ずれた版面でも 1 日の欄を見つける', monthDayColumnMap_(shifted, 3).cols[1], 5);
+  // Q48：職稱列は削除済みなので A=姓名 B=Email のまま
+  const shifted = ['姓名', 'Email', '11/30', 1, 2, 3];
+  eq('ずれた版面でも 1 日の欄を見つける', monthDayColumnMap_(shifted, 3).cols[1], 4);
   eq('ずれていても異常ではない', monthDayColumnMap_(shifted, 3).problems.length, 0);
   eq('重複した日付は報告する',
-    monthDayColumnMap_(['職稱', '姓名', 'Email', 1, 2, 3, 3], 3).problems.length, 1);
+    monthDayColumnMap_(['姓名', 'Email', 1, 2, 3, 3], 3).problems.length, 1);
   eq('欠けた日付は報告する',
-    monthDayColumnMap_(['職稱', '姓名', 'Email', 1, '', 3], 3).problems.length, 1);
+    monthDayColumnMap_(['姓名', 'Email', 1, '', 3], 3).problems.length, 1);
   eq('跨月の鏡像欄（12/1）は日付欄にしない',
-    Object.keys(monthDayColumnMap_(['職稱', '姓名', 'Email', 1, 2, 3, '12/1'], 3).cols).length, 3);
+    Object.keys(monthDayColumnMap_(['姓名', 'Email', 1, 2, 3, '12/1'], 3).cols).length, 3);
 
   const msg = fails.length
     ? '✗ ' + fails.length + ' / ' + checked + ' 項失敗\n' + fails.join('\n')
