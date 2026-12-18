@@ -95,23 +95,28 @@
       </div>
     </div>
 
-    <!-- 週次切換 -->
+    <!-- 期別切換（Q18/Q26: 14日固定ブロック。-1=前期 / 0=今期 / 1=次期） -->
     <div class="section">
-      <div class="section-title"><span class="num">01</span><h2>選擇週次</h2></div>
+      <div class="section-title"><span class="num">01</span><h2>選擇期別</h2></div>
       <div class="week-nav">
-        <button class="week-btn" id="prevWeek"><span class="i i-prev" aria-hidden="true"></span>上一週</button>
+        <button class="week-btn" id="prevWeek"><span class="i i-prev" aria-hidden="true"></span>上一期</button>
         <span class="week-label" id="weekLabel">—</span>
-        <button class="week-btn" id="nextWeek">下一週<span class="i i-next" aria-hidden="true"></span></button>
+        <button class="week-btn" id="nextWeek">下一期<span class="i i-next" aria-hidden="true"></span></button>
         <div class="week-quick">
-          <button class="quick-btn" data-offset="0">本週</button>
-          <button class="quick-btn" data-offset="1">下週</button>
+          <button class="quick-btn" data-offset="-1">前期</button>
+          <button class="quick-btn" data-offset="0">今期</button>
+          <button class="quick-btn" data-offset="1">次期</button>
         </div>
       </div>
     </div>
 
-    <!-- 全員班表 -->
+    <!-- 全員班表（Q26: 14列は1枚の表に入らないため7日×2タブ） -->
     <div class="section">
       <div class="section-title"><span class="num">02</span><h2>全員班表</h2><span class="sub" id="weekStatLabel"></span></div>
+      <div class="tab-bar" id="weekTabBar" role="tablist">
+        <button type="button" class="tab-btn is-on" role="tab" aria-selected="true">第1週</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false">第2週</button>
+      </div>
       <div class="preview-wrap"><table class="matrix admin-matrix" id="matrixTable"></table></div>
       <div class="sheet-link-row" id="sheetLinkRow" style="display:none;">
         <a id="sheetLink" href="#" target="_blank" rel="noopener">

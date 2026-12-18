@@ -10,8 +10,9 @@
 
   const state = {
     email: null,
-    weekOffset: 1,   // 0=本週, 1=下週（預設看下週，也就是員工正在填的那一週）
-    days: [],
+    blockOffset: 1,  // 0=今期, 1=次期, -1=前期（Q26。預設看次期，也就是員工正在填的那個ブロック）
+    weekTab: 0,      // 0=第1週 / 1=第2週（14日のうちどちらの7日を表に出すか。Q26）
+    days: [],        // 14 Date objects（blockOffset が指すブロックぶん）
     roster: [],      // [{name, role, email}]
     data: {},        // { "YYYY-MM-DD": { name: rawCellText } }
     loading: false,
@@ -79,19 +80,35 @@
     }, 0);
   }
 
-  /** 以「本週一」為基準，offset 週後的 Mon..Sun */
-  function buildDays(offset) {
+  /**
+   * Q18/Q23/Q27: 14日固定ブロック。admin.js は bootstrap（Code.gs の
+   * handleBootstrap_ が配る block）を持たないので、BLOCK_ANCHOR をここに
+   * 複製する（Phase 3 ledger の forward-note「prevを足すか判断する」を
+   * この時点で判断：admin.js 側に複製することにした）。値は Code.gs の
+   * BLOCK_ANCHOR と必ず揃えること。
+   */
+  const BLOCK_ANCHOR = '2026-12-28';
+  const BLOCK_LENGTH_DAYS = 14;
+
+  function parseISO(s) {
+    const p = String(s).split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function daysBetweenISO(aIso, bIso) {
+    return Math.round((parseISO(bIso).getTime() - parseISO(aIso).getTime()) / 86400000);
+  }
+  function todayBlockIndex() {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const dow = today.getDay();
-    const monday = new Date(today);
-    monday.setDate(today.getDate() - (dow === 0 ? 6 : dow - 1) + offset * 7);
-
+    return Math.floor(daysBetweenISO(BLOCK_ANCHOR, ymd(today)) / BLOCK_LENGTH_DAYS);
+  }
+  /** blockOffset（0=今期/1=次期/-1=前期…）ぶんの14日 Date 配列 */
+  function buildBlockDays(blockOffset) {
+    const index = todayBlockIndex() + blockOffset;
+    const anchor = parseISO(BLOCK_ANCHOR);
     const days = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      days.push(d);
+    for (let i = 0; i < BLOCK_LENGTH_DAYS; i++) {
+      days.push(new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + index * BLOCK_LENGTH_DAYS + i));
     }
     return days;
   }
@@ -265,17 +282,17 @@
     if (state.days.length) renderMatrix();
   }
 
-  /** 週の範囲ラベル（週表のヘッダー用） */
-  function weekRangeLabel() {
-    return `${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[6])}（日）`;
+  /** ブロック（14日）の範囲ラベル */
+  function blockRangeLabel() {
+    return `${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[13])}（日）`;
   }
 
   async function loadWeek() {
     if (state.loading) return;
     state.loading = true;
 
-    state.days = buildDays(state.weekOffset);
-    $('weekLabel').textContent = weekRangeLabel();
+    state.days = buildBlockDays(state.blockOffset);
+    $('weekLabel').textContent = blockRangeLabel();
 
     if (isDemoMode) {
       state.data = {};
@@ -283,7 +300,7 @@
         const key = ymd(d);
         state.data[key] = {};
         Object.keys(DEMO_PATTERNS).forEach(function (name) {
-          state.data[key][name] = DEMO_PATTERNS[name][i];
+          state.data[key][name] = DEMO_PATTERNS[name][i % DEMO_PATTERNS[name].length];
         });
       });
       state.loading = false;
@@ -292,6 +309,7 @@
     }
 
     showBanner('ok', '讀取班表中…');
+    // Q16: 一度に14日ぶん読む（employeeWeekData_/adminWeek_ は任意長の dates を受ける）
     const res = await Auth.get('getWeek', {
       dates: state.days.map(ymd).join(','),
       view: 'admin',   // 店長は員工でもあるので、管理視角だと明示する
@@ -330,26 +348,41 @@
     row.style.display = 'flex';
   }
 
-  /* ---------------- 週次切換 ---------------- */
+  /* ---------------- ブロック切換（Q18: -7週→-14日） ---------------- */
 
-  $('prevWeek').onclick = function () { state.weekOffset--; loadWeek(); };
-  $('nextWeek').onclick = function () { state.weekOffset++; loadWeek(); };
+  $('prevWeek').onclick = function () { state.blockOffset--; loadWeek(); };
+  $('nextWeek').onclick = function () { state.blockOffset++; loadWeek(); };
   [...document.querySelectorAll('.quick-btn')].forEach(function (btn) {
     btn.onclick = function () {
-      state.weekOffset = Number(btn.dataset.offset);
+      state.blockOffset = Number(btn.dataset.offset);
       loadWeek();
     };
   });
+
+  /* ---------------- 第1週／第2週タブ（Q26: 14列は1枚の表に入らない） ---------------- */
+
+  const weekTabBtns = [...document.querySelectorAll('#weekTabBar .tab-btn')];
+  function setWeekTab(n) {
+    state.weekTab = n;
+    weekTabBtns.forEach(function (btn, i) {
+      const on = i === n;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    renderMatrix();
+  }
+  weekTabBtns.forEach(function (btn, i) { btn.onclick = function () { setWeekTab(i); }; });
 
   /* ---------------- 全員班表矩陣 ---------------- */
 
   function renderMatrix() {
     const table = $('matrixTable');
     table.innerHTML = '';
+    const days = state.days.slice(state.weekTab * 7, state.weekTab * 7 + 7);
 
     const thead = document.createElement('tr');
     thead.innerHTML = `<th class="name-col">員工</th>` +
-      state.days.map(function (d) {
+      days.map(function (d) {
         const w = d.getDay();
         const cls = w === 6 ? 'sat' : (w === 0 ? 'sun' : '');
         return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
@@ -364,7 +397,7 @@
       let cells = `<td class="name-col">${person.name}</td>`;
       let minutes = 0;
 
-      state.days.forEach(function (d) {
+      days.forEach(function (d) {
         const dayData = state.data[ymd(d)];
         if (!dayData || dayData.__error) { cells += `<td class="na">–</td>`; return; }
 
@@ -384,7 +417,7 @@
     });
 
     const total = Math.round((grandMinutes / 60) * 10) / 10;
-    $('weekStatLabel').textContent = `全店合計 ${total} 小時`;
+    $('weekStatLabel').textContent = `本週合計 ${total} 小時`;
   }
 
   /* ---------------- 員工帳號綁定狀態 ---------------- */
