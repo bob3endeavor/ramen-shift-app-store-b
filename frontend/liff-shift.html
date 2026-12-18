@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -43,11 +43,18 @@ window.APP_AUTH_MODE = 'liff';
 <body>
 
 <div class="phone">
+  <div class="lang-bar">
+    <div class="lang-switch">
+      <button type="button" data-lang="ja">日本語</button>
+      <button type="button" data-lang="zh">中文</button>
+    </div>
+  </div>
+
   <div class="noren">
-    <span class="demo-badge" id="demoBadge" style="display:none;">示範模式</span>
-    <p class="eyebrow">MOTONARI台北京站店 ・ 員工專用</p>
-    <h1>排班意願申請</h1>
-    <p>點選送出，直接反映到班表</p>
+    <span class="demo-badge" id="demoBadge" style="display:none;" data-i18n="common.demoBadge">デモモード</span>
+    <p class="eyebrow">MOTONARI台北京站店 ・ <span data-i18n="liff.eyebrowSuffix">従業員専用</span></p>
+    <h1 data-i18n="liff.h1">シフト希望申請</h1>
+    <p data-i18n="liff.lead">タップして送信すると、そのままシフト表に反映されます</p>
   </div>
 
   <div id="syncBanner" class="sync-banner"></div>
@@ -59,24 +66,25 @@ window.APP_AUTH_MODE = 'liff';
        Google 版と違って Email は無いので、その表示は出さない。 -->
   <div class="gate" id="bindGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">綁定帳號</p>
-      <h2>第一次使用，請先綁定</h2>
-      <p class="gate-text">
-        這是你第一次用 LINE 打開這個畫面。請輸入<b>班表上的姓名</b>和店長給你的<b>綁定碼</b>，
-        送出後你的 LINE 帳號就會<b>永久對應</b>到這位員工，之後直接進入班表。
+      <p class="gate-eyebrow" data-i18n="liff.bindGate.eyebrow">アカウント連携</p>
+      <h2 data-i18n="liff.bindGate.title">初めてのご利用です。先に連携してください</h2>
+      <p class="gate-text" data-i18n-html="liff.bindGate.text">
+        LINEでこの画面を開くのは今回が初めてです。<b>シフト表上の氏名</b>と店長から渡された<b>連携コード</b>を
+        入力してください。送信すると、あなたの LINE アカウントがこの従業員に<b>恒久的に紐付け</b>られ、
+        以降は直接シフト画面に入れるようになります。
       </p>
-      <label class="field-label" for="bindName">班表上的姓名</label>
+      <label class="field-label" for="bindName" data-i18n="liff.bindGate.nameLabel">シフト表上の氏名</label>
       <div class="input-wrap">
         <input id="bindName" type="text" autocomplete="off" autocapitalize="off"
-               enterkeyhint="next" placeholder="跟班表上一模一樣的姓名">
+               enterkeyhint="next" data-i18n-placeholder="liff.bindGate.namePlaceholder" placeholder="シフト表に記載された氏名と同じように入力">
       </div>
-      <label class="field-label" for="bindCode">綁定碼</label>
+      <label class="field-label" for="bindCode" data-i18n="liff.bindGate.codeLabel">連携コード</label>
       <div class="input-wrap">
         <input id="bindCode" type="text" autocomplete="off" autocapitalize="characters"
-               enterkeyhint="done" placeholder="店長給你的綁定碼">
+               enterkeyhint="done" data-i18n-placeholder="liff.bindGate.codePlaceholder" placeholder="店長から渡された連携コード">
       </div>
-      <p class="gate-text">不知道綁定碼的話，請問店長。</p>
-      <button class="btn-primary" id="bindBtn" disabled>確認綁定</button>
+      <p class="gate-text" data-i18n="liff.bindGate.askManager">連携コードが分からない場合は、店長に確認してください。</p>
+      <button class="btn-primary" id="bindBtn" disabled data-i18n="liff.bindGate.confirmBtn">連携する</button>
       <p class="gate-error" id="bindError"></p>
     </div>
   </div>
@@ -87,21 +95,21 @@ window.APP_AUTH_MODE = 'liff';
        只是導線，不代表權限。 -->
   <div class="gate" id="chooseGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">選擇畫面</p>
-      <h2>要進入哪個畫面？</h2>
-      <p class="gate-text">
+      <p class="gate-eyebrow" data-i18n="liff.chooseGate.eyebrow">画面を選択</p>
+      <h2 data-i18n="liff.chooseGate.title">どちらの画面に入りますか？</h2>
+      <p class="gate-text" data-i18n-html="liff.chooseGate.text">
         <b id="chooseName"></b><br>
-        你同時是<b>管理員</b>與<b>員工</b>。管理頁會用瀏覽器開啟，
-        並需要另外用 Google 帳號登入。
+        あなたは<b>管理者</b>と<b>従業員</b>を兼ねています。管理ページはブラウザで開き、
+        別途 Google アカウントでのログインが必要です。
       </p>
       <div class="choose-grid">
         <button class="choose-btn" id="chooseStaff">
-          <span class="c-title">員工畫面</span>
-          <span class="c-desc">填寫自己的<br>希望排班</span>
+          <span class="c-title" data-i18n="liff.chooseGate.staffTitle">従業員画面</span>
+          <span class="c-desc" data-i18n-html="liff.chooseGate.staffDesc">自分の<br>希望シフトを入力</span>
         </button>
         <button class="choose-btn" id="chooseAdmin">
-          <span class="c-title">管理員畫面</span>
-          <span class="c-desc">查看全員<br>班表</span>
+          <span class="c-title" data-i18n="liff.chooseGate.adminTitle">管理者画面</span>
+          <span class="c-desc" data-i18n-html="liff.chooseGate.adminDesc">全員の<br>シフト表を確認</span>
         </button>
       </div>
     </div>
@@ -112,7 +120,7 @@ window.APP_AUTH_MODE = 'liff';
 
     <!-- 身分（LINE 帳號から後端が反查したもの。変更不可） -->
     <div class="section">
-      <div class="section-title"><span class="num">00</span><h2>你的身分</h2></div>
+      <div class="section-title"><span class="num">00</span><h2 data-i18n="liff.me.title">あなたの情報</h2></div>
       <div class="me-card">
         <div class="me-main">
           <span class="me-name" id="meName">—</span>
@@ -122,25 +130,25 @@ window.APP_AUTH_MODE = 'liff';
       </div>
       <!-- 管理員兼員工のときだけ出る（管理頁は外部ブラウザで開く） -->
       <div class="admin-link-row" id="adminLinkRow" style="display:none;">
-        <span class="admin-badge">管理員</span>
-        <a href="admin.html" id="toAdminLink">查看全員班表<span class="i i-next" aria-hidden="true"></span></a>
+        <span class="admin-badge" data-i18n="liff.adminBadge">管理者</span>
+        <a href="admin.html" id="toAdminLink"><span data-i18n="liff.toAdminLink">全員のシフト表を見る</span><span class="i i-next" aria-hidden="true"></span></a>
       </div>
     </div>
 
     <!-- 排班 / 薪資模擬。薪資模擬は eligible:true を受けて初めて出る（既定 hidden）。 -->
     <nav class="tab-bar" id="tabBar">
-      <button class="tab-btn is-on" id="tabBtnShift" type="button">排班</button>
-      <button class="tab-btn" id="tabBtnPay" type="button" hidden>薪資模擬</button>
+      <button class="tab-btn is-on" id="tabBtnShift" type="button" data-i18n="liff.tab.shift">シフト</button>
+      <button class="tab-btn" id="tabBtnPay" type="button" hidden data-i18n="liff.tab.pay">給与シミュレーション</button>
     </nav>
 
     <div class="tab-panel" id="tabShift">
 
     <!-- Q28/Q29/Q38: 編集領域＝次期ブロック（14日、週ごとに横並びの日付カード。タブにしない）を上部に -->
     <div class="section">
-      <div class="section-title"><span class="num">01</span><h2>點選次期希望上班的日子</h2></div>
+      <div class="section-title"><span class="num">01</span><h2 data-i18n="liff.s01.title">次回分の希望シフトを選択</h2></div>
       <p class="week-note" id="weekNote"></p>
-      <button class="btn-copy-week" id="copyLastBlockBtn"><span class="i i-repeat" aria-hidden="true"></span>套用前期的班表</button>
-      <p class="copy-week-hint">只會填還空著的日子，已經填好的不會被改掉。</p>
+      <button class="btn-copy-week" id="copyLastBlockBtn"><span class="i i-repeat" aria-hidden="true"></span><span data-i18n="liff.copyLastBlock">前期のシフトを適用</span></button>
+      <p class="copy-week-hint" data-i18n="liff.copyLastBlockHint">空いている日だけが埋まります。すでに入力済みの日は変更されません。</p>
       <div class="week-heading" id="dayListHead1"></div>
       <div class="day-strip" id="dayStrip1"></div>
       <div class="week-heading" id="dayListHead2"></div>
@@ -149,7 +157,7 @@ window.APP_AUTH_MODE = 'liff';
 
     <!-- STEP 2: preview（自己 + 全體同事，重疊的時段會標色） -->
     <div class="section">
-      <div class="section-title"><span class="num">02</span><h2>班表反映預覽</h2><span class="sub">顯示全員次期班表，與你重疊的時段會標色</span></div>
+      <div class="section-title"><span class="num">02</span><h2 data-i18n="liff.s02.title">シフト表反映プレビュー</h2><span class="sub" data-i18n="liff.s02.sub">次回分の全員のシフトを表示します。あなたと重なる時間帯は色付けされます</span></div>
       <div class="preview-wrap">
         <div class="week-heading" id="matrixHead1"></div>
         <table class="matrix" id="matrixTable1"></table>
@@ -162,7 +170,7 @@ window.APP_AUTH_MODE = 'liff';
     <!-- Q29/Q38: 讀取領域＝進行中ブロック（14日）確定シフト（試算表のセルに色が付いたものだけ。表示のみ）。
          編集領域（01/02）より下に物理的に分離する（.block-readonly）。 -->
     <div class="section block-readonly">
-      <div class="section-title"><span class="num">03</span><h2>本期班表</h2><span class="sub" id="thisWeekRange"></span></div>
+      <div class="section-title"><span class="num">03</span><h2 data-i18n="liff.s03.title">今回分のシフト表</h2><span class="sub" id="thisWeekRange"></span></div>
       <div class="preview-wrap" id="thisWeekWrap">
         <div class="week-heading" id="thisWeekHead1"></div>
         <table class="matrix" id="thisWeekTable1"></table>
@@ -174,37 +182,37 @@ window.APP_AUTH_MODE = 'liff';
 
     <!-- STEP 3: 工時試算 -->
     <div class="section">
-      <div class="section-title"><span class="num">04</span><h2>工時試算</h2></div>
+      <div class="section-title"><span class="num">04</span><h2 data-i18n="liff.s04.title">勤務時間の試算</h2></div>
       <div class="hours-grid">
         <div class="hours-card primary">
-          <span class="h-label">累計已上</span>
+          <span class="h-label" data-i18n="liff.s04.accrued">累計勤務時間</span>
           <select class="h-select" id="monthSelect"></select>
-          <span class="h-value"><b id="monthHours">—</b><span class="h-unit">小時</span></span>
-          <span class="h-sub" id="monthHoursSub">讀取中…</span>
+          <span class="h-value"><b id="monthHours">—</b><span class="h-unit" data-i18n="common.hoursUnit">時間</span></span>
+          <span class="h-sub" id="monthHoursSub" data-i18n="common.loading">読み込み中…</span>
         </div>
         <div class="hours-card">
-          <span class="h-label">希望排班</span>
+          <span class="h-label" data-i18n="liff.s04.desired">希望シフト</span>
           <select class="h-select" id="weekSelect"></select>
-          <span class="h-value"><b id="weekHours">0</b><span class="h-unit">小時</span></span>
-          <span class="h-sub" id="weekHoursSub">尚未選擇</span>
+          <span class="h-value"><b id="weekHours">0</b><span class="h-unit" data-i18n="common.hoursUnit">時間</span></span>
+          <span class="h-sub" id="weekHoursSub" data-i18n="liff.s04.notSelected">未選択</span>
         </div>
       </div>
-      <div class="note">
-        時數依照試算表上「已寫入的班別」計算（排休不計）。本月只算到今天為止，
-        已經過去的月份則是整個月。若該月分頁尚未建立，數字會顯示為 0。
+      <div class="note" data-i18n="liff.s04.note">
+        時間数はスプレッドシートに「記入済みの班」を基に計算します（休みは含みません）。今月は本日までの集計、
+        過去の月は月全体の集計です。該当月のシートがまだ作成されていない場合は0と表示されます。
       </div>
     </div>
 
     <!-- STEP 4: 本月時數排名（チップ分配の検証用） -->
     <div class="section" style="margin-bottom:20px;">
-      <div class="section-title"><span class="num">05</span><h2>本月時數排名</h2>
+      <div class="section-title"><span class="num">05</span><h2 data-i18n="liff.s05.title">今月の勤務時間ランキング</h2>
         <span class="sub" id="rankSub"></span></div>
       <div class="rank-list" id="rankList"></div>
-      <p class="rank-note" id="rankNote">讀取中…</p>
-      <div class="note">
-        依照試算表上「已寫入的班別」計算（排休不計），只算到今天為止 —
-        與上面「累計已上」在本月的數字相同（上面若切換到其他月份，這裡仍然只看本月）。
-        名單上的全員都列入這個排名。
+      <p class="rank-note" id="rankNote" data-i18n="common.loading">読み込み中…</p>
+      <div class="note" data-i18n="liff.s05.note">
+        スプレッドシートに「記入済みの班」を基に計算します（休みは含みません）、本日までの集計で —
+        上の「累計勤務時間」の今月分の数字と同じです（上で他の月に切り替えても、ここは常に今月だけを見ます）。
+        名簿に載っている全員がこのランキングの対象です。
       </div>
     </div>
 
@@ -215,7 +223,7 @@ window.APP_AUTH_MODE = 'liff';
 
       <!-- 06: 本月薪資模擬（ヒーロー：円形プログレス＋金額） -->
       <div class="section">
-        <div class="section-title"><span class="num">06</span><h2>本月薪資模擬</h2></div>
+        <div class="section-title"><span class="num">06</span><h2 data-i18n="liff.s06.title">今月の給与シミュレーション</h2></div>
         <div class="hero-tile">
           <div class="hero-ring-wrap">
             <svg class="hero-ring" viewBox="0 0 120 120">
@@ -225,8 +233,8 @@ window.APP_AUTH_MODE = 'liff';
             <span class="hero-ring-pct" id="paySimPct">0%</span>
           </div>
           <div class="hero-text">
-            <span class="hero-label">預估累積收入</span>
-            <span class="hero-amount"><b id="paySimIncome">0</b><span class="hero-unit">元</span></span>
+            <span class="hero-label" data-i18n="liff.s06.estIncome">推定累積収入</span>
+            <span class="hero-amount"><b id="paySimIncome">0</b><span class="hero-unit" data-i18n="common.currencyUnit">元</span></span>
             <span class="hero-sub" id="paySimSub">—</span>
           </div>
         </div>
@@ -236,16 +244,16 @@ window.APP_AUTH_MODE = 'liff';
 
       <!-- 07: 每月收入目標 -->
       <div class="section">
-        <div class="section-title"><span class="num">07</span><h2>每月收入目標</h2></div>
+        <div class="section-title"><span class="num">07</span><h2 data-i18n="liff.s07.title">毎月の収入目標</h2></div>
         <div class="hours-grid">
           <div class="hours-card">
-            <span class="h-label">目標金額</span>
-            <span class="h-value"><b id="paySimGoalAmount">—</b><span class="h-unit">元</span></span>
+            <span class="h-label" data-i18n="liff.s07.goalAmount">目標金額</span>
+            <span class="h-value"><b id="paySimGoalAmount">—</b><span class="h-unit" data-i18n="common.currencyUnit">元</span></span>
             <span class="h-sub" id="paySimGoalSub"></span>
           </div>
           <div class="hours-card">
-            <span class="h-label">距離目標還差</span>
-            <span class="h-value"><b id="paySimRemainAmount">—</b><span class="h-unit">元</span></span>
+            <span class="h-label" data-i18n="liff.s07.remainToGoal">目標まで残り</span>
+            <span class="h-value"><b id="paySimRemainAmount">—</b><span class="h-unit" data-i18n="common.currencyUnit">元</span></span>
             <span class="h-sub" id="paySimRemainSub"></span>
           </div>
         </div>
@@ -257,35 +265,35 @@ window.APP_AUTH_MODE = 'liff';
 
       <!-- 設定（我的時薪・每月収入目標）。番号は付けず、アイコンで出す -->
       <div class="section">
-        <div class="section-title"><span class="i i-tune" aria-hidden="true"></span><h2>設定</h2></div>
+        <div class="section-title"><span class="i i-tune" aria-hidden="true"></span><h2 data-i18n="liff.settings.title">設定</h2></div>
         <div class="remind-fields">
           <label class="remind-field">
-            <span class="rf-label">我的時薪（元）</span>
-            <input type="text" id="paySimWageInput" inputmode="numeric" pattern="[0-9]*" placeholder="例：190">
+            <span class="rf-label" data-i18n="liff.settings.wageLabel">自分の時給（元）</span>
+            <input type="text" id="paySimWageInput" inputmode="numeric" pattern="[0-9]*" data-i18n-placeholder="liff.settings.wagePlaceholder" placeholder="例：190">
           </label>
           <label class="remind-field">
-            <span class="rf-label">每月收入目標（元）</span>
-            <input type="text" id="paySimGoalInput" inputmode="numeric" pattern="[0-9]*" placeholder="例：15000">
+            <span class="rf-label" data-i18n="liff.settings.goalLabel">毎月の収入目標（元）</span>
+            <input type="text" id="paySimGoalInput" inputmode="numeric" pattern="[0-9]*" data-i18n-placeholder="liff.settings.goalPlaceholder" placeholder="例：15000">
           </label>
         </div>
-        <button class="btn-primary" id="paySimSaveBtn" style="margin-top:12px;">儲存設定</button>
+        <button class="btn-primary" id="paySimSaveBtn" style="margin-top:12px;" data-i18n="liff.saveSettings">設定を保存</button>
         <p class="remind-msg" id="paySimSaveMsg"></p>
       </div>
 
       <!-- 08: 還需要上幾次班？ -->
       <div class="section">
-        <div class="section-title"><span class="num">08</span><h2>還需要上幾次班？</h2></div>
+        <div class="section-title"><span class="num">08</span><h2 data-i18n="liff.s08.title">あと何回出勤が必要？</h2></div>
         <div class="need-grid" id="paySimNeedGrid"></div>
         <p class="rank-note" id="paySimNeedEmpty" style="display:none;"></p>
       </div>
 
       <!-- 09: 本月出勤明細 -->
       <div class="section" style="margin-bottom:20px;">
-        <div class="section-title"><span class="num">09</span><h2>本月出勤明細</h2></div>
+        <div class="section-title"><span class="num">09</span><h2 data-i18n="liff.s09.title">今月の出勤明細</h2></div>
         <div class="preview-wrap"><table class="pay-table" id="paySimTable"></table></div>
-        <p class="this-week-empty" id="paySimTableEmpty" style="display:none;">本月還沒有確定的班</p>
-        <div class="note">
-          此頁面為個人收入試算，非實際薪資計算。只計算店長已確認（上色）的班，時數不扣除休息時間。
+        <p class="this-week-empty" id="paySimTableEmpty" style="display:none;" data-i18n="liff.s09.empty">今月はまだ確定したシフトがありません</p>
+        <div class="note" data-i18n="liff.s09.note">
+          この画面は個人の収入試算であり、正式な給与計算ではありません。店長が確認済み（色付け済み）のシフトのみを計算し、時間数から休憩時間は差し引きません。
         </div>
       </div>
 
@@ -295,30 +303,31 @@ window.APP_AUTH_MODE = 'liff';
 </div>
 
 <div class="submit-bar" id="submitBar" style="display:none;">
-  <div class="count">已選擇：<b id="pickedName">—</b>　共 <b id="pickedCount">0</b> 天</div>
-  <button class="btn-submit" id="submitBtn" disabled>送出班表</button>
+  <div class="count" id="pickedCountRow"></div>
+  <button class="btn-submit" id="submitBtn" disabled data-i18n="liff.submitBtn">シフトを提出</button>
 </div>
 
 <div class="overlay" id="overlay"></div>
 <div class="sheet" id="sheet">
   <div class="grabber"></div>
-  <h3 id="sheetDate">8月31日（一）</h3>
-  <p class="sheet-sub">請選擇班別（可複選），或選擇休み</p>
+  <h3 id="sheetDate"></h3>
+  <p class="sheet-sub" data-i18n="liff.sheet.subtitle">班を選択してください（複数選択可）。または「休み」を選択してください</p>
 
   <div class="band-grid" id="bandGrid"></div>
   <p class="note is-warn" id="bandWarnNote" hidden>
     <span class="i i-alert" aria-hidden="true"></span>
-    3バンドすべてを選ぶと18時間になります。提出はできます。
+    <span data-i18n="liff.bandWarnNote">3つの班すべてを選択すると18時間になります。提出は可能です。</span>
   </p>
 
   <div class="sheet-actions">
-    <button class="btn-clear" id="clearBtn">刪除這天</button>
-    <button class="btn-ok" id="okBtn">確認設定</button>
+    <button class="btn-clear" id="clearBtn" data-i18n="liff.sheet.clearBtn">この日を削除</button>
+    <button class="btn-ok" id="okBtn" data-i18n="liff.sheet.confirmBtn">設定を確定</button>
   </div>
 </div>
 
-<div class="stamp-toast" id="stampToast">已送出</div>
+<div class="stamp-toast" id="stampToast" data-i18n="liff.stampToast">送信しました</div>
 
+<script src="js/i18n.js?v=20261218b"></script>
 <script src="js/config.js?v=20261218b"></script>
 <script src="js/demo-data.js?v=20261218b"></script>
 <script src="js/auth.js?v=20261218b"></script>

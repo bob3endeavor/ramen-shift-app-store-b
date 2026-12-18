@@ -1,6 +1,6 @@
 /**
  * Ming Ramen Bar 排班意願申請 - 前端主邏輯（員工頁）
- * 依賴載入順序：config.js -> demo-data.js -> auth.js -> app.js
+ * 依賴載入順序：i18n.js -> config.js -> demo-data.js -> auth.js -> pay-sim.js -> app.js
  *
  * 身分一律來自後端 whoami（Google ID Token 驗證後反查），
  * 前端不再讓使用者自己選姓名；班表畫面會拿到「自己 + 全體同事」當週的班別
@@ -8,6 +8,9 @@
  */
 (async function () {
   const DOW_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+  const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+  /** 曜日の1文字表記。Q22: 画面UIは言語切替の対象（試算表・LINE通知文は対象外） */
+  function dow(w) { return (I18N.getLang() === 'zh' ? DOW_ZH : DOW_JA)[w]; }
 
   // Q19: 固定3バンド（宣言順＝ランチ→早番→遅番）。Q15: 表示名は日本語固定。
   // 時刻は bootstrap の shiftBands（state.shiftBands）が届いたらそちらを使う
@@ -281,7 +284,7 @@
 
   /** 失敗時は行き止まりにせず、バナー自体を押して再試行できるようにする */
   function showRetryBanner(text, retryFn) {
-    showBanner('error', text + '（點一下重試）');
+    showBanner('error', text + I18N.t('common.retrySuffix'));
     syncBanner.style.cursor = 'pointer';
     syncBanner.onclick = function () { hideBanner(); retryFn(); };
   }
@@ -294,7 +297,7 @@
     if (isDemoMode) {
       const badge = $('demoBadge');
       if (badge) badge.style.display = 'inline-block';
-      showBanner('warn', '尚未設定後端／Google 登入，目前為示範模式');
+      showBanner('warn', I18N.t('liff.demoWarnBanner'));
       state.me = { name: DEMO_ME.name, role: DEMO_ME.role, email: DEMO_ME.email };
       state.shiftBands = DEFAULT_SHIFT_BANDS;
       applyBlock(demoBlockInfo());
@@ -323,19 +326,19 @@
    */
   async function bootLiff() {
     if (!window.liff) {
-      showBanner('error', 'LIFF 元件載入失敗，請關掉這個畫面重新從 LINE 進入。');
+      showBanner('error', I18N.t('liff.liffLoadFailed'));
       return;
     }
     if (typeof isLiffConfigured === 'undefined' || !isLiffConfigured) {
-      showBanner('error', '尚未設定 LIFF ID，請聯絡店長。');
+      showBanner('error', I18N.t('liff.liffIdMissing'));
       return;
     }
 
-    showBanner('ok', '確認身分中…');
+    showBanner('ok', I18N.t('liff.checkingIdentity'));
     try {
       await liff.init({ liffId: CONFIG.LIFF_ID });
     } catch (err) {
-      showRetryBanner('LIFF 初始化失敗：' + ((err && err.message) || err), bootLiff);
+      showRetryBanner(I18N.t('liff.liffInitFailed') + ((err && err.message) || err), bootLiff);
       return;
     }
 
@@ -348,7 +351,7 @@
 
     const idToken = liff.getIDToken();
     if (!idToken) {
-      showRetryBanner('取不到 LINE 的登入憑證，請再試一次。', bootLiff);
+      showRetryBanner(I18N.t('liff.cantGetLineToken'), bootLiff);
       return;
     }
     Auth.useLineToken(idToken);
@@ -391,7 +394,7 @@
       return;
     }
 
-    setAuthBusy(true, '登入成功，確認身分中…');
+    setAuthBusy(true, I18N.t('liff.signInSuccessChecking'));
     try {
       await routeByProfile();
     } finally {
@@ -426,7 +429,7 @@
   }
 
   async function routeByProfile() {
-    showBanner('ok', '登入成功，讀取資料中…');
+    showBanner('ok', I18N.t('liff.signInSuccessLoading'));
     const boot = await fetchBootstrap();
     const who = boot.who;
     // 1 回で届いたぶんは enterApp で再取得しない
@@ -542,17 +545,17 @@
     if (!name || !code) return;
 
     bindBtn.disabled = true;
-    bindBtn.textContent = '綁定中…';
+    bindBtn.textContent = I18N.t('liff.bindGate.binding');
     $('bindError').textContent = '';
 
     const res = await Auth.post({ action: 'linkAccount', name: name, code: code });
 
-    bindBtn.textContent = '確認綁定';
+    bindBtn.textContent = I18N.t('liff.bindGate.confirmBtn');
     if (!res.ok) {
       bindBtn.disabled = false;
       // 綁定碼を間違えたときだけ、残り回数も添える
       const left = (typeof res.attemptsLeft === 'number' && res.attemptsLeft > 0)
-        ? `（還可以試 ${res.attemptsLeft} 次）`
+        ? I18N.t('liff.bindGate.attemptsLeft', { n: res.attemptsLeft })
         : '';
       $('bindError').textContent = Auth.describeError(res.error) + left;
       return;
@@ -594,7 +597,7 @@
     // ここで止めて案内する。
     if (!isDemoMode && !state.block) {
       showOnly(appMain);
-      showBanner('error', '後端（Apps Script）尚未更新到含有14日排班功能的版本，請聯絡店長重新部署。');
+      showBanner('error', I18N.t('liff.backendOutdated'));
       return;
     }
     $('meName').textContent = state.me.name;
@@ -614,8 +617,9 @@
     }
     renderLineRow();
 
-    $('weekNote').innerHTML =
-      `開放申請下期班表（連續14天）：<b>${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[13])}（日）</b>`;
+    $('weekNote').innerHTML = I18N.t('liff.weekNote', {
+      start: fmtMD(state.days[0]), end: fmtMD(state.days[13]), dow1: dow(1), dow0: dow(0),
+    });
 
     showOnly(appMain);
 
@@ -644,7 +648,7 @@
       return;
     }
 
-    showBanner('ok', '讀取班表中…');
+    showBanner('ok', I18N.t('liff.loadingShifts'));
     await loadWeek();
     renderAll();
     loadMonthHours();
@@ -664,10 +668,8 @@
     row.style.display = 'block';
 
     const linked = !!state.lineLinked;
-    $('lineStatus').textContent = linked ? '已連結 LINE' : '尚未連結 LINE';
-    $('lineDesc').textContent = linked
-      ? '忘記填班表時，群組的提醒訊息會直接 @ 你。'
-      : '連結後，忘記填班表時 LINE 群組的提醒會直接 @ 你。';
+    $('lineStatus').textContent = linked ? I18N.t('liff.line.linked') : I18N.t('liff.line.notLinked');
+    $('lineDesc').textContent = linked ? I18N.t('liff.line.descLinked') : I18N.t('liff.line.descNotLinked');
     $('lineBadge').className = 'line-badge' + (linked ? ' on' : '');
     $('lineLinkBtn').style.display = linked ? 'none' : 'block';
     $('lineUnlinkBtn').style.display = linked ? 'inline-block' : 'none';
@@ -676,18 +678,18 @@
 
   onClick('lineLinkBtn', async function () {
     if (isDemoMode) {
-      $('lineError').textContent = '示範模式無法連結 LINE。';
+      $('lineError').textContent = I18N.t('liff.line.demoCantLink');
       return;
     }
     const btn = $('lineLinkBtn');
     btn.disabled = true;
-    btn.textContent = '準備中…';
+    btn.textContent = I18N.t('common.preparing');
     $('lineError').textContent = '';
 
     const res = await Auth.get('startLineLink');
     if (!res.ok) {
       btn.disabled = false;
-      btn.textContent = '連結 LINE 帳號';
+      btn.textContent = I18N.t('liff.line.linkBtn');
       $('lineError').textContent = Auth.describeError(res.error);
       return;
     }
@@ -697,7 +699,7 @@
 
   onClick('lineUnlinkBtn', async function () {
     if (isDemoMode) return;
-    if (!confirm('解除連結後，提醒訊息就不會再 @ 你（但還是會列出你的姓名）。要解除嗎？')) return;
+    if (!confirm(I18N.t('liff.line.confirmUnlink'))) return;
 
     const btn = $('lineUnlinkBtn');
     btn.disabled = true;
@@ -759,35 +761,35 @@
     if (!btn) return;
     btn.disabled = busy;
     btn.innerHTML = busy
-      ? esc(label || '處理中…')
-      : '<span class="i i-repeat" aria-hidden="true"></span>套用前期的班表';
+      ? esc(label || I18N.t('common.processing'))
+      : `<span class="i i-repeat" aria-hidden="true"></span>${esc(I18N.t('liff.copyLastBlock'))}`;
   }
 
   onClick('copyLastBlockBtn', async function () {
     if (state.saving) return;
 
-    setCopyBusy(true, '讀取前期…');
+    setCopyBusy(true, I18N.t('liff.copy.loadingLast'));
     const res = await fetchLastBlock();
     if (!res.ok) {
       setCopyBusy(false);
-      showBanner('error', '無法讀取前期班表：' + Auth.describeError(res.error));
+      showBanner('error', I18N.t('liff.copy.cantLoadLast') + Auth.describeError(res.error));
       return;
     }
 
     const plan = planCopyFromLastBlock(res.mine || {});
     setCopyBusy(false);
     if (!plan.length) {
-      showBanner('warn', '沒有可以套用的日子（前期是空的，或次期已經填好了）');
+      showBanner('warn', I18N.t('liff.copy.nothingToApply'));
       setTimeout(hideBanner, 2800);
       return;
     }
 
     const preview = plan.map(function (p) {
-      return '・' + fmtMD(p.date) + '（' + DOW_ZH[p.date.getDay()] + '） ' + p.entry.text;
+      return '・' + fmtMD(p.date) + '（' + dow(p.date.getDay()) + '） ' + p.entry.text;
     }).join('\n');
-    if (!confirm('要照前期的內容填這 ' + plan.length + ' 天嗎？\n已經填好的日子不會被改掉。\n\n' + preview)) return;
+    if (!confirm(I18N.t('liff.copy.confirm', { n: plan.length, preview: preview }))) return;
 
-    setCopyBusy(true, '套用中…');
+    setCopyBusy(true, I18N.t('liff.copy.applying'));
     state.saving = true;
     let done = 0;
     let needRefresh = false;   // 1 日でも overlaps が返らなければ最後にまとめて取り直す
@@ -799,7 +801,7 @@
         state.saving = false;
         setCopyBusy(false);
         renderAll();
-        alert('套用到一半失敗了（已完成 ' + done + ' 天）\n' + Auth.describeError(result.error));
+        alert(I18N.t('liff.copy.partialFail', { done: done }) + Auth.describeError(result.error));
         return;
       }
       state.requests[p.key] = p.entry;
@@ -814,7 +816,7 @@
     renderAll();
     // 保存のたびに重なりが返ってきていれば、取り直しは要らない
     if (needRefresh) refreshOverlaps();
-    showBanner('ok', '已套用前期的 ' + done + ' 天，確認後請按「送出班表」');
+    showBanner('ok', I18N.t('liff.copy.applied', { done: done }));
     setTimeout(hideBanner, 3200);
   });
 
@@ -870,10 +872,10 @@
     const entryOf = function (name, key) { return (data[key] || {})[name] || null; };
 
     const head = document.createElement('tr');
-    head.innerHTML = '<th class="name-col">員工</th>' + days.map(function (d) {
+    head.innerHTML = `<th class="name-col">${I18N.t('liff.table.staffHeader')}</th>` + days.map(function (d) {
       const w = d.getDay();
       const cls = [w === 6 ? 'sat' : (w === 0 ? 'sun' : ''), ymd(d) === todayKey ? 'today' : ''].join(' ').trim();
-      return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
+      return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${dow(w)}</span></th>`;
     }).join('');
     table.appendChild(head);
 
@@ -887,12 +889,12 @@
       const isMe = person.name === myName;
       const tr = document.createElement('tr');
       if (isMe) tr.className = 'me';
-      let cells = `<td class="name-col">${esc(person.name)}${isMe ? '<span class="me-mark">你</span>' : ''}</td>`;
+      let cells = `<td class="name-col">${esc(person.name)}${isMe ? `<span class="me-mark">${esc(I18N.t('liff.youMark'))}</span>` : ''}</td>`;
       keys.forEach(function (k) {
         const e = entryOf(person.name, k);
         const today_ = k === todayKey ? ' today' : '';
         if (!e) cells += `<td class="${today_.trim()}">　</td>`;
-        else if (e.status === 'off') cells += `<td class="off-confirmed${today_}">休</td>`;
+        else if (e.status === 'off') cells += `<td class="off-confirmed${today_}">${I18N.t('common.offShort')}</td>`;
         else cells += `<td class="confirmed${today_}">${esc(relabelConfirmedTime(e.text))}</td>`;
       });
       tr.innerHTML = cells;
@@ -914,11 +916,11 @@
       empty.textContent = text;
     }
 
-    if (!state.thisDays.length) { showMessage('讀取中…'); return; }
-    $('thisWeekRange').textContent = `${fmtMD(state.thisDays[0])}（一）〜 ${fmtMD(state.thisDays[13])}（日）`;
+    if (!state.thisDays.length) { showMessage(I18N.t('common.loading')); return; }
+    $('thisWeekRange').textContent = `${fmtMD(state.thisDays[0])}（${dow(1)}）〜 ${fmtMD(state.thisDays[13])}（${dow(0)}）`;
 
     if (!state.confirmed) {
-      showMessage(state.confirmedError ? '無法讀取本期班表：' + state.confirmedError : '讀取中…');
+      showMessage(state.confirmedError ? I18N.t('liff.cantLoadThisWeek') + state.confirmedError : I18N.t('common.loading'));
       return;
     }
 
@@ -926,7 +928,7 @@
     const keys = state.thisDays.map(ymd);
     const hasAny = keys.some(function (k) { return Object.keys(data[k] || {}).length > 0; });
     if (!hasAny) {
-      showMessage('本期的班表尚未確定');
+      showMessage(I18N.t('liff.thisWeekNotConfirmed'));
       return;
     }
     wrap.style.display = '';
@@ -934,8 +936,8 @@
 
     const week1 = state.thisDays.slice(0, 7);
     const week2 = state.thisDays.slice(7, 14);
-    $('thisWeekHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
-    $('thisWeekHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+    $('thisWeekHead1').innerHTML = `${I18N.t('liff.week1')}<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('thisWeekHead2').innerHTML = `${I18N.t('liff.week2')}<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
 
     const todayKey = ymd(today);
     const myName = state.me.name;
@@ -951,7 +953,7 @@
 
     const res = await Auth.get('getWeek', { dates: state.days.map(ymd).join(',') });
     if (!res.ok) {
-      showRetryBanner('無法讀取班表：' + Auth.describeError(res.error), async function () {
+      showRetryBanner(I18N.t('liff.cantLoadWeek') + Auth.describeError(res.error), async function () {
         await loadWeek();
         renderAll();
       });
@@ -978,7 +980,7 @@
 
     const missing = Object.keys(state.weekErrors);
     if (missing.length) {
-      showBanner('warn', `${missing.length} 天所屬的月份分頁尚未建立，請聯絡店長`);
+      showBanner('warn', I18N.t('liff.missingMonthSheets', { n: missing.length }));
     } else {
       hideBanner();
     }
@@ -1109,11 +1111,11 @@
    * 「本週」は今期の最初の7日と同じ日付範囲になり重複するため含めない。
    */
   function weekOptions() {
-    const opts = [{ key: 'next', monday: state.days[0], label: '下週' }];
+    const opts = [{ key: 'next', monday: state.days[0], label: I18N.t('liff.week.next') }];
     for (let i = 1; i <= 4; i++) {
       const mon = new Date(state.thisDays[0]);
       mon.setDate(state.thisDays[0].getDate() - i * 7);
-      opts.push({ key: ymd(mon), monday: mon, label: i === 1 ? '上週' : '' });
+      opts.push({ key: ymd(mon), monday: mon, label: i === 1 ? I18N.t('liff.week.last') : '' });
     }
     return opts;
   }
@@ -1224,7 +1226,7 @@
   async function loadMonthHours(monthKey) {
     if (isDemoMode) { applyMonth(demoMonth(monthKey), monthKey); return; }
 
-    if (monthKey) $('monthHoursSub').textContent = '讀取中…';
+    if (monthKey) $('monthHoursSub').textContent = I18N.t('common.loading');
     const res = await Auth.get('getMonthHours', monthKey ? { month: monthKey } : {});
     if (!res.ok) {
       $('monthHoursSub').textContent = Auth.describeError(res.error);
@@ -1249,7 +1251,7 @@
   async function loadRanking() {
     if (isDemoMode) { applyRanking(demoRanking()); return; }
     const noteEl = $('rankNote');
-    if (noteEl) noteEl.textContent = '讀取中…';
+    if (noteEl) noteEl.textContent = I18N.t('common.loading');
     const res = await Auth.get('getMonthRanking', {});
     if (!res.ok) {
       if (noteEl) noteEl.textContent = Auth.describeError(res.error);
@@ -1268,7 +1270,7 @@
     if (key === 'next' || state.weekStats[key]) { renderHours(); return; }
 
     $('weekHours').textContent = '—';
-    $('weekHoursSub').textContent = '讀取中…';
+    $('weekHoursSub').textContent = I18N.t('common.loading');
     const days = weekDaysFrom(fromYmd(key));
 
     if (isDemoMode) {
@@ -1302,10 +1304,10 @@
     } else {
       $('weekHours').textContent = wk.hours;
       $('weekHoursSub').textContent = wk.days
-        ? `上班 ${wk.days} 天${wk.offDays ? ` ・ 排休 ${wk.offDays} 天` : ''}`
+        ? I18N.t('liff.hours.worked', { days: wk.days }) + (wk.offDays ? ` ・ ${I18N.t('liff.hours.off', { offDays: wk.offDays })}` : '')
         : (wk.offDays
-            ? `全部排休 ${wk.offDays} 天`
-            : (state.weekChoice === 'next' ? '尚未選擇' : '這週沒有班'));
+            ? I18N.t('liff.hours.allOff', { offDays: wk.offDays })
+            : (state.weekChoice === 'next' ? I18N.t('liff.s04.notSelected') : I18N.t('liff.hours.noShiftThisWeek')));
     }
 
     // ---- 左：月 ----
@@ -1314,14 +1316,15 @@
 
     $('monthHours').textContent = m.hours;
     if (state.monthStale) {
-      $('monthHoursSub').textContent = '後端尚未更新，暫時只能看本月';
+      $('monthHoursSub').textContent = I18N.t('liff.month.backendOld');
     } else if (m.note === 'month_sheet_not_found') {
-      $('monthHoursSub').textContent = '該月分頁尚未建立';
+      $('monthHoursSub').textContent = I18N.t('liff.month.sheetMissing');
     } else if (m.note === 'staff_not_found_in_month_sheet') {
-      $('monthHoursSub').textContent = '該月分頁找不到你的姓名';
+      $('monthHoursSub').textContent = I18N.t('liff.month.nameNotFound');
     } else {
       $('monthHoursSub').textContent =
-        `1 日〜${m.throughDay} 日 ・ 上班 ${m.days} 天${m.offDays ? ` ・ 排休 ${m.offDays} 天` : ''}`;
+        I18N.t('liff.month.summary', { through: m.throughDay, days: m.days })
+        + (m.offDays ? ` ・ ${I18N.t('liff.hours.off', { offDays: m.offDays })}` : '');
     }
   }
 
@@ -1341,13 +1344,13 @@
     if (r.note === 'month_sheet_not_found') {
       listEl.innerHTML = '';
       subEl.textContent = '';
-      noteEl.textContent = '該月分頁尚未建立';
+      noteEl.textContent = I18N.t('liff.month.sheetMissing');
       return;
     }
 
     const parts = String(r.month || '').split('-').map(Number);
     subEl.textContent = (parts.length === 2 && parts[1])
-      ? `${parts[1]} 月 ・ 1〜${r.throughDay} 日` : '';
+      ? I18N.t('liff.rank.sub', { month: parts[1], through: r.throughDay }) : '';
 
     const maxHours = r.rows.reduce(function (m, row) { return Math.max(m, row.hours); }, 0) || 1;
     listEl.innerHTML = r.rows.map(function (row) {
@@ -1363,9 +1366,9 @@
     }).join('');
 
     if (r.myRank == null) {
-      noteEl.textContent = '該月分頁找不到你的姓名';
+      noteEl.textContent = I18N.t('liff.month.nameNotFound');
     } else {
-      noteEl.textContent = `你是 ${r.staffCount} 人中第 ${r.myRank} 名　全員合計 ${r.totalHours} 小時`;
+      noteEl.textContent = I18N.t('liff.rank.result', { staffCount: r.staffCount, myRank: r.myRank, totalHours: r.totalHours });
     }
   }
 
@@ -1457,36 +1460,39 @@
     $('paySimPct').textContent = pct + '%';
     $('paySimIncome').textContent = income;
     $('paySimSub').textContent = sim.note === 'month_sheet_not_found'
-      ? '該月分頁尚未建立'
+      ? I18N.t('liff.month.sheetMissing')
       : (sim.note === 'staff_not_found_in_month_sheet'
-          ? '該月分頁找不到你的姓名'
-          : `1 日〜${sim.throughDay} 日 ・ 上班 ${sim.days} 天`);
+          ? I18N.t('liff.month.nameNotFound')
+          : I18N.t('liff.paySim.sub', { through: sim.throughDay, days: sim.days }));
 
     // ---- 統計チップ ----
     const chipsEl = $('paySimChips');
     if (chipsEl) {
+      const hoursUnit = I18N.t('common.hoursUnit');
+      const daysUnit = I18N.t('common.daysUnit');
+      const currencyUnit = I18N.t('common.currencyUnit');
       chipsEl.innerHTML = [
-        { label: '總工時', value: `${sim.hours} 小時` },
-        { label: '出勤天數', value: `${sim.days} 天` },
-        { label: '我的時薪', value: wage != null ? `${wage} 元` : '尚未設定' },
-        { label: '還需要工時', value: `${remainHrs} 小時` },
+        { label: I18N.t('liff.chip.totalHours'), value: `${sim.hours} ${hoursUnit}` },
+        { label: I18N.t('liff.chip.workDays'), value: `${sim.days} ${daysUnit}` },
+        { label: I18N.t('liff.chip.myWage'), value: wage != null ? `${wage} ${currencyUnit}` : I18N.t('common.notSet') },
+        { label: I18N.t('liff.chip.remainHours'), value: `${remainHrs} ${hoursUnit}` },
       ].map(function (c) {
         return `<div class="chip"><span class="chip-label">${c.label}</span><span class="chip-value">${c.value}</span></div>`;
       }).join('');
     }
 
     // ---- 07 每月收入目標 ----
-    $('paySimGoalAmount').textContent = goal != null ? goal : '尚未設定';
+    $('paySimGoalAmount').textContent = goal != null ? goal : I18N.t('common.notSet');
     $('paySimGoalSub').textContent = sim.goalInherited
-      ? `沿用 ${sim.goalFromMonth || '上個月'} 的目標`
+      ? I18N.t('liff.s07.goalInherited', { month: sim.goalFromMonth || I18N.t('liff.s07.goalFallbackMonth') })
       : '';
     $('paySimRemainAmount').textContent = remainAmt;
-    $('paySimRemainSub').textContent = (goal > 0 && pct >= 100) ? '已達成目標' : '';
+    $('paySimRemainSub').textContent = (goal > 0 && pct >= 100) ? I18N.t('liff.s07.goalAchieved') : '';
     const barEl = $('paySimGoalBar');
     if (barEl) barEl.style.width = (pct > 0 ? Math.max(2, pct) : 0) + '%';
     $('paySimGoalNote').textContent = (goal > 0)
-      ? `已達成 ${pct}%　剩餘 ${Math.max(0, 100 - pct)}%`
-      : '尚未設定每月收入目標';
+      ? I18N.t('liff.s07.goalProgress', { pct: pct, rem: Math.max(0, 100 - pct) })
+      : I18N.t('liff.s07.goalNotSet');
 
     // ---- 設定欄の初期値（打字中・保存直後は上書きしない） ----
     const wageInput = $('paySimWageInput');
@@ -1506,15 +1512,15 @@
       if (!(wage > 0)) {
         needGrid.innerHTML = '';
         needEmpty.style.display = 'block';
-        needEmpty.textContent = '請先在下方設定「我的時薪」才能估算。';
+        needEmpty.textContent = I18N.t('liff.s08.needWage');
       } else if (remainAmt <= 0) {
         needGrid.innerHTML = '';
         needEmpty.style.display = 'block';
-        needEmpty.textContent = '目標已達成，不用再加班了';
+        needEmpty.textContent = I18N.t('liff.s08.goalDone');
       } else if (!types.length) {
         needGrid.innerHTML = '';
         needEmpty.style.display = 'block';
-        needEmpty.textContent = '還沒有確定的班，無法估算班別。';
+        needEmpty.textContent = I18N.t('liff.s08.noConfirmed');
       } else {
         needEmpty.style.display = 'none';
         needGrid.innerHTML = types.map(function (t) {
@@ -1524,8 +1530,8 @@
           return `<div class="need-tile">`
             + `<span class="need-name">${esc(t.name)}</span>`
             + `<span class="need-time">${timeLabel}</span>`
-            + `<span class="need-count"><b>${need}</b> 次</span>`
-            + `<span class="need-income">可賺 ${perShift} 元/次</span>`
+            + `<span class="need-count"><b>${need}</b> ${I18N.t('liff.timesUnit')}</span>`
+            + `<span class="need-income">${esc(I18N.t('liff.s08.perShiftIncome', { x: perShift }))}</span>`
             + `</div>`;
         }).join('');
       }
@@ -1553,9 +1559,9 @@
           return `<tr><td>${e.day}</td><td>${name}</td><td>${hrs}</td><td>${inc}</td></tr>`;
         }).join('');
         tableEl.innerHTML =
-          '<tr><th>日期</th><th>班別</th><th>工時</th><th>預估收入</th></tr>'
+          `<tr><th>${I18N.t('liff.table.date')}</th><th>${I18N.t('liff.table.band')}</th><th>${I18N.t('liff.table.hours')}</th><th>${I18N.t('liff.table.estIncome')}</th></tr>`
           + rowsHtml
-          + `<tr class="pay-total"><td colspan="2">總計</td><td>${sim.hours}</td><td>${income}</td></tr>`;
+          + `<tr class="pay-total"><td colspan="2">${I18N.t('liff.table.total')}</td><td>${sim.hours}</td><td>${income}</td></tr>`;
       }
     }
   }
@@ -1572,14 +1578,14 @@
       const goalVal = goalInput ? goalInput.value.trim() : '';
 
       paySimSaveBtn.disabled = true;
-      if (msgEl) { msgEl.textContent = '儲存中…'; msgEl.className = 'remind-msg'; }
+      if (msgEl) { msgEl.textContent = I18N.t('common.saving'); msgEl.className = 'remind-msg'; }
 
       if (isDemoMode) {
         if (wageVal) DEMO_PAY_SIM.hourlyWage = Math.max(0, Math.min(10000, Math.round(Number(wageVal)) || 0));
         if (goalVal) DEMO_PAY_SIM.monthlyGoal = Math.max(0, Math.min(10000000, Math.round(Number(goalVal)) || 0));
         applyPaySim(demoPaySim(state.paySimMonth));
         paySimSaveBtn.disabled = false;
-        if (msgEl) { msgEl.textContent = '已儲存（示範模式）'; msgEl.className = 'remind-msg ok'; }
+        if (msgEl) { msgEl.textContent = I18N.t('liff.savedDemo'); msgEl.className = 'remind-msg ok'; }
         return;
       }
 
@@ -1595,7 +1601,7 @@
         return;
       }
       applyPaySim(res);
-      if (msgEl) { msgEl.textContent = '已儲存'; msgEl.className = 'remind-msg ok'; }
+      if (msgEl) { msgEl.textContent = I18N.t('common.saved'); msgEl.className = 'remind-msg ok'; }
     };
   }
 
@@ -1629,11 +1635,11 @@
         + (hasEntry ? (r.off ? ' has-off' : ' has-shift') : '')
         + (state.weekErrors[key] ? ' unavailable' : '');
       card.innerHTML =
-        `<span class="dow">${DOW_ZH[w]}</span><span class="mnum">${monthText}</span>`
+        `<span class="dow">${dow(w)}</span><span class="mnum">${monthText}</span>`
         + `<span class="dnum">${d.getDate()}</span><span class="mark">${esc(markText)}</span>`;
       card.onclick = function () {
         if (state.weekErrors[key]) {
-          alert('這天所屬的月份分頁還沒建立，請先請店長建立分頁。');
+          alert(I18N.t('liff.sheetNotReady'));
           return;
         }
         openSheet(d);
@@ -1644,8 +1650,8 @@
   function renderDayList() {
     const week1 = state.days.slice(0, 7);
     const week2 = state.days.slice(7, 14);
-    $('dayListHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
-    $('dayListHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+    $('dayListHead1').innerHTML = `${I18N.t('liff.week1')}<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('dayListHead2').innerHTML = `${I18N.t('liff.week2')}<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
     renderDayStripWeek($('dayStrip1'), week1);
     renderDayStripWeek($('dayStrip2'), week2);
   }
@@ -1701,8 +1707,7 @@
 
   function openSheet(d) {
     state.openDate = d;
-    const w = DOW_ZH[d.getDay()];
-    sheetDate.textContent = `${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
+    sheetDate.textContent = `${d.getMonth() + 1}月${d.getDate()}日（${dow(d.getDay())}）`;
 
     const existing = state.requests[ymd(d)];
     if (existing && existing.off) {
@@ -1729,7 +1734,7 @@
   function setSheetBusy(busy, label) {
     state.saving = busy;
     okBtn.disabled = busy; clearBtn.disabled = busy;
-    okBtn.textContent = busy ? (label || '儲存中…') : '確認設定';
+    okBtn.textContent = busy ? (label || I18N.t('common.saving')) : I18N.t('liff.sheet.confirmBtn');
   }
 
   /** デモモードの自分のセルを、本物の試算表と同じ改行区切り表記で作る（Q30） */
@@ -1741,10 +1746,10 @@
   clearBtn.onclick = async function () {
     if (state.saving) return;
     const key = ymd(state.openDate);
-    setSheetBusy(true, '刪除中…');
+    setSheetBusy(true, I18N.t('liff.sheet.deleting'));
     const result = await saveToServer({ date: key, clear: true });
     setSheetBusy(false);
-    if (!result.ok) { alert('刪除失敗，請稍後再試\n' + Auth.describeError(result.error)); return; }
+    if (!result.ok) { alert(I18N.t('liff.sheet.deleteFailed') + Auth.describeError(result.error)); return; }
 
     delete state.requests[key];
     if (isDemoMode && state.demoWeek[key]) state.demoWeek[key][state.me.name] = '';
@@ -1775,7 +1780,7 @@
     setSheetBusy(true);
     const result = await saveToServer(payload);
     setSheetBusy(false);
-    if (!result.ok) { alert('儲存失敗，請稍後再試\n' + Auth.describeError(result.error)); return; }
+    if (!result.ok) { alert(I18N.t('liff.sheet.saveFailed') + Auth.describeError(result.error)); return; }
 
     state.requests[key] = entry;
     if (isDemoMode) {
@@ -1795,11 +1800,11 @@
     const colleagues = state.roster;
 
     const thead = document.createElement('tr');
-    thead.innerHTML = `<th class="name-col">員工</th>` +
+    thead.innerHTML = `<th class="name-col">${I18N.t('liff.table.staffHeader')}</th>` +
       days.map(function (d) {
         const w = d.getDay();
         const cls = w === 6 ? 'sat' : (w === 0 ? 'sun' : '');
-        return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
+        return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${dow(w)}</span></th>`;
       }).join('');
     table.appendChild(thead);
 
@@ -1819,13 +1824,13 @@
 
     const tr = document.createElement('tr');
     tr.className = 'me';
-    let cells = `<td class="name-col">${esc(state.me.name)}<span class="me-mark">你</span></td>`;
+    let cells = `<td class="name-col">${esc(state.me.name)}<span class="me-mark">${esc(I18N.t('liff.youMark'))}</span></td>`;
     days.forEach(function (d) {
       const key = ymd(d);
       const r = state.requests[key];
       const isOverlap = !!state.overlaps[key];
       if (!r) { cells += `<td>　</td>`; }
-      else if (r.off) { cells += `<td class="off new">休</td>`; }
+      else if (r.off) { cells += `<td class="off new">${I18N.t('common.offShort')}</td>`; }
       else { cells += `<td class="new${isOverlap ? ' overlap' : ''}">${esc(bandsTimeLabel(r.bands))}</td>`; }
     });
     tr.innerHTML = cells;
@@ -1836,8 +1841,8 @@
   function renderMatrix() {
     const week1 = state.days.slice(0, 7);
     const week2 = state.days.slice(7, 14);
-    $('matrixHead1').innerHTML = `第1週<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
-    $('matrixHead2').innerHTML = `第2週<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
+    $('matrixHead1').innerHTML = `${I18N.t('liff.week1')}<span class="wh-range">（${fmtMD(week1[0])}〜${fmtMD(week1[6])}）</span>`;
+    $('matrixHead2').innerHTML = `${I18N.t('liff.week2')}<span class="wh-range">（${fmtMD(week2[0])}〜${fmtMD(week2[6])}）</span>`;
     fillMatrixWeekTable($('matrixTable1'), week1);
     fillMatrixWeekTable($('matrixTable2'), week2);
 
@@ -1867,18 +1872,18 @@
       return state.overlaps[k] && r && !r.off;
     });
 
-    let html = `<p class="ov-title"><span class="i i-users" aria-hidden="true"></span>與你時段重疊的同事</p>`;
+    let html = `<p class="ov-title"><span class="i i-users" aria-hidden="true"></span>${esc(I18N.t('liff.overlap.title'))}</p>`;
     if (!withOverlap.length) {
-      html += `<p class="ov-empty">目前選擇的時段，暫無其他人重疊班別。</p>`;
+      html += `<p class="ov-empty">${esc(I18N.t('liff.overlap.empty'))}</p>`;
     } else {
       const bands = shiftBandsForDisplay();
       withOverlap.forEach(function (d) {
         const key = ymd(d);
         const r = state.requests[key];
-        const w = DOW_ZH[d.getDay()];
+        const w = dow(d.getDay());
         const myBandIds = r.bands.map(function (b) { return b.id; }).filter(Boolean);
 
-        html += `<div class="ov-date-block"><p class="ov-date-title">${fmtMD(d)}（${w}）與你重疊</p>`;
+        html += `<div class="ov-date-block"><p class="ov-date-title">${esc(I18N.t('liff.overlap.dateTitle', { date: fmtMD(d), dow: w }))}</p>`;
         myBandIds.forEach(function (bandId) {
           const names = (state.overlaps[key] || [])
             .filter(function (m) { return (m.bands || []).some(function (b) { return b.id === bandId; }); })
@@ -1896,14 +1901,14 @@
 
   /* ---------------- submit bar ---------------- */
 
-  const pickedName = $('pickedName');
-  const pickedCount = $('pickedCount');
+  const pickedCountRow = $('pickedCountRow');
   const submitBtn = $('submitBtn');
 
   function updateBar() {
-    pickedName.textContent = state.me ? state.me.name : '—';
     const n = Object.keys(state.requests).length;
-    pickedCount.textContent = n;
+    if (pickedCountRow) {
+      pickedCountRow.innerHTML = I18N.t('liff.submitBar.count', { name: esc(state.me ? state.me.name : '—'), n: n });
+    }
     submitBtn.disabled = n === 0;
   }
 
