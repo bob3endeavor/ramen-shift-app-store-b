@@ -57,32 +57,38 @@
   function toMin(str) { const [h, m] = str.split(':').map(Number); return h * 60 + m; }
   function fmtMD(d) { return `${d.getMonth() + 1}/${d.getDate()}`; }
 
-  /** 任意日数ぶんの連続する Date 配列（start を含む count 日） */
-  function daysFrom(start, count) {
-    const out = [];
-    for (let i = 0; i < count; i++) {
-      const d = new Date(start);
-      d.setDate(start.getDate() + i);
-      out.push(d);
+  /**
+   * Q18/Q23/Q27: 14日固定ブロック。デモモード（bootstrap を呼ばない）用に
+   * Code.gs の BLOCK_ANCHOR を複製する——admin.js も同じ理由で複製している
+   * （bootstrap を持たない）ので、ここも「今週月曜」のような代替基準にせず
+   * 同じ値を使う。両ページを示範模式で見比べたときに今期/次期の日付が
+   * 食い違わないようにするため（レビュー指摘）。値は Code.gs と必ず揃えること。
+   */
+  const BLOCK_ANCHOR = '2026-12-28';
+  const BLOCK_LENGTH_DAYS = 14;
+
+  function parseISO(s) {
+    const p = String(s).split('-').map(Number);
+    return new Date(p[0], p[1] - 1, p[2]);
+  }
+  function daysBetweenISO(aIso, bIso) {
+    return Math.round((parseISO(bIso).getTime() - parseISO(aIso).getTime()) / 86400000);
+  }
+  function blockDatesOf(index) {
+    const anchor = parseISO(BLOCK_ANCHOR);
+    const dates = [];
+    for (let i = 0; i < BLOCK_LENGTH_DAYS; i++) {
+      dates.push(new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + index * BLOCK_LENGTH_DAYS + i));
     }
-    return out;
+    return dates;
   }
 
-  /**
-   * デモモード用の block（bootstrap の block 相当）。実サーバーの
-   * BLOCK_ANCHOR（Code.gs）をここに複製する必要は無い——デモはどの
-   * 試算表とも同期しないので、「今週月曜」を仮の基準に14日×2ブロックを
-   * 作れば足りる。
-   */
+  /** デモモード用の block（bootstrap の block 相当）。BLOCK_ANCHOR 基準で今期/次期を作る。 */
   function demoBlockInfo() {
-    const dowNow = today.getDay();
-    const thisMonday = new Date(today);
-    thisMonday.setDate(today.getDate() - (dowNow === 0 ? 6 : dowNow - 1));
-    const nextStart = new Date(thisMonday);
-    nextStart.setDate(thisMonday.getDate() + 14);
+    const index = Math.floor(daysBetweenISO(BLOCK_ANCHOR, ymd(today)) / BLOCK_LENGTH_DAYS);
     return {
-      current: { dates: daysFrom(thisMonday, 14).map(ymd) },
-      next: { dates: daysFrom(nextStart, 14).map(ymd) },
+      current: { dates: blockDatesOf(index).map(ymd) },
+      next: { dates: blockDatesOf(index + 1).map(ymd) },
     };
   }
 
@@ -163,6 +169,26 @@
       const mins = toMin(b.end) - toMin(b.start);
       return sum + (mins > 0 ? mins : 0);
     }, 0);
+  }
+  /**
+   * bands:[{id,start,end}] を parseServerValue と同じ日本語ラベル表記に組み立てる
+   * （Code.gs の dayOverlapData_/adminWeek_ が返す text はこの表記ではなく
+   * "10:00 15:00 / 17:00 24:00" という時刻そのままの形式——同僚の班別が
+   * 自分の行だけ日本語ラベルで同僚の行は時刻のまま、という表示の不一致を防ぐため、
+   * bands が届く経路（state.all/state.overlaps）では必ずこちらを使う）。
+   */
+  function bandsLabel(bands) {
+    if (!bands || !bands.length) return '';
+    return bands.map(function (b) { return (b.id && BAND_LABEL[b.id]) || (b.start + '-' + b.end); }).join('・');
+  }
+  /**
+   * 確定シフト（confirmedWeekData_ の text。bands を持たず、同じ時刻そのまま形式）
+   * を同じラベル表記に揃える。parseServerValue は時刻ペアをセパレータ無関係に
+   * 拾えるので、そのまま通せば流用できる（休み等、時刻が無い文字列はそのまま返す）。
+   */
+  function relabelConfirmedText(text) {
+    const parsed = parseServerValue(text);
+    return (parsed && !parsed.off) ? parsed.text : text;
   }
 
   /* ---------------- dom shortcuts ---------------- */
@@ -557,6 +583,17 @@
    * ========================================================== */
 
   async function enterApp() {
+    // Phase 2/3 以降の後端（block/shiftBands を返す bootstrap）が前提。
+    // 前端だけ先に Pages へ push され、後端（Apps Script）がまだ古い版のままだと
+    // fetchBootstrap が legacy フォールバックに回り、state.days/thisDays が
+    // 空のまま（applyBootstrapBlock が legacy 応答を無視するため）になる。
+    // 14日ブロックUIはこの状態では描けないので、無言でクラッシュさせず
+    // ここで止めて案内する。
+    if (!isDemoMode && !state.block) {
+      showOnly(appMain);
+      showBanner('error', '後端（Apps Script）尚未更新到含有14日排班功能的版本，請聯絡店長重新部署。');
+      return;
+    }
     $('meName').textContent = state.me.name;
     $('meEmail').textContent = state.me.email || '';
     const roleChip = $('roleChip');
@@ -848,7 +885,7 @@
         const today_ = k === todayKey ? ' today' : '';
         if (!e) cells += `<td class="${today_.trim()}">　</td>`;
         else if (e.status === 'off') cells += `<td class="off-confirmed${today_}">休</td>`;
-        else cells += `<td class="confirmed${today_}">${esc(e.text)}</td>`;
+        else cells += `<td class="confirmed${today_}">${esc(relabelConfirmedText(e.text))}</td>`;
       });
       tr.innerHTML = cells;
       table.appendChild(tr);
@@ -1106,8 +1143,11 @@
     const sel = $('weekSelect');
     if (!sel) return;
     sel.innerHTML = weekOptions().map(function (o) {
-      const days = weekDaysFrom(o.monday);
-      const range = `${fmtMD(days[0])}–${fmtMD(days[6])}`;
+      // 'next' は次期14日ぶんの集計（weekSubtotal が state.days 全体を見る）なので、
+      // 範囲表示も7日ではなく14日で揃える（表示とhoursの不一致を防ぐ）。
+      const range = (o.key === 'next')
+        ? `${fmtMD(state.days[0])}–${fmtMD(state.days[13])}`
+        : (function () { const days = weekDaysFrom(o.monday); return `${fmtMD(days[0])}–${fmtMD(days[6])}`; })();
       return `<option value="${o.key}"${o.key === state.weekChoice ? ' selected' : ''}>`
         + (o.label ? `${o.label} ${range}` : range) + '</option>';
     }).join('');
@@ -1756,7 +1796,7 @@
         const entry = (state.all[key] || []).find(function (m) { return m.name === person.name; });
         const isOverlap = (state.overlaps[key] || []).some(function (m) { return m.name === person.name; });
         if (!entry || !entry.text) { cells += `<td>　</td>`; }
-        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${esc(entry.text)}</td>`;
+        else cells += `<td class="${isOverlap ? 'overlap' : ''}">${esc(entry.bands && entry.bands.length ? bandsLabel(entry.bands) : entry.text)}</td>`;
       });
       tr.innerHTML = cells;
       table.appendChild(tr);
