@@ -21,12 +21,12 @@
   const DEFAULT_SHIFT_BANDS = { lunch: ['10:00', '15:00'], early: ['17:00', '24:00'], late: ['00:00', '06:00'] };
 
   const state = {
-    me: null,        // {name, role, email}
+    me: null,        // {name, email}
     days: [],        // 14 Date objects: 次期ブロック（編集対象。Q18/Q38）
     requests: {},    // "YYYY-MM-DD" -> {off, bands:[{id,start,end}], text}  (= 自己申告の現在値)
-    overlaps: {},    // "YYYY-MM-DD" -> [{name, role, text, bands}]  (= 與自己重疊的同事，標色用)
-    all: {},         // "YYYY-MM-DD" -> [{name, role, text, bands}]  (= 同事全員當天的班別)
-    roster: [],      // [{name, role}]  (= 同事名單，矩陣的行)
+    overlaps: {},    // "YYYY-MM-DD" -> [{name, text, bands}]  (= 與自己重疊的同事，標色用)
+    all: {},         // "YYYY-MM-DD" -> [{name, text, bands}]  (= 同事全員當天的班別)
+    roster: [],      // [{name}]  (= 同事名單，矩陣的行)
     weekErrors: {},  // "YYYY-MM-DD" -> error code
     month: null,     // {hours, days, offDays, month, note, availableMonths}
     ranking: null,   // {rows, myRank, myExcludedReason, staffCount, totalHours, throughDay, note}（本月時數排名。名簿の全員が対象）
@@ -121,13 +121,6 @@
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
-  function mapRoleCls(role) {
-    role = role || '';
-    if (role.includes('經理') || role.includes('正職')) return 'mgr';
-    if (role.includes('組長')) return 'chief';
-    if (role.includes('支援')) return 'support';
-    return 'pt';
   }
   /**
    * セルの生値 → {off, bands:[{id,start,end}], text}（Code.gs の
@@ -298,7 +291,7 @@
       const badge = $('demoBadge');
       if (badge) badge.style.display = 'inline-block';
       showBanner('warn', I18N.t('liff.demoWarnBanner'));
-      state.me = { name: DEMO_ME.name, role: DEMO_ME.role, email: DEMO_ME.email };
+      state.me = { name: DEMO_ME.name, email: DEMO_ME.email };
       state.shiftBands = DEFAULT_SHIFT_BANDS;
       applyBlock(demoBlockInfo());
       await enterApp();
@@ -466,7 +459,7 @@
       return;
     }
 
-    state.me = { name: who.name, role: who.roleTitle || '', email: who.email };
+    state.me = { name: who.name, email: who.email };
     // 後端が古く isAdmin を返さない場合も考慮（その場合 role==='admin' で来る）
     state.isAdmin = !!(who.isAdmin || who.role === 'admin');
     // LINE 連携（後端が対応していなければ両方 undefined → 導線を出さない）
@@ -480,7 +473,7 @@
     // 管理員兼員工なら、どちらの畫面に入るかを選んでもらう
     if (state.isAdmin || state.canOpenAdmin) {
       hideBanner();
-      $('chooseName').textContent = `${state.me.name}${state.me.role ? '（' + state.me.role + '）' : ''}`;
+      $('chooseName').textContent = state.me.name;
       showOnly(chooseGate);
       return;
     }
@@ -562,7 +555,6 @@
     }
     state.me = {
       name: res.name,
-      role: res.roleTitle || '',
       email: (Auth.profile && Auth.profile.email) || '',
     };
 
@@ -602,14 +594,6 @@
     }
     $('meName').textContent = state.me.name;
     $('meEmail').textContent = state.me.email || '';
-    const roleChip = $('roleChip');
-    if (state.me.role) {
-      roleChip.style.display = 'inline-block';
-      roleChip.className = `role-chip role ${mapRoleCls(state.me.role)}`;
-      roleChip.textContent = state.me.role;
-    } else {
-      roleChip.style.display = 'none';
-    }
 
     const adminLinkRow = $('adminLinkRow');
     if (adminLinkRow) {
@@ -852,7 +836,7 @@
       state.confirmed = {
         ok: true,
         data: data,
-        roster: DEMO_STAFF.map(function (p) { return { name: p.name, role: p.role }; }),
+        roster: DEMO_STAFF.map(function (p) { return { name: p.name }; }),
       };
       renderThisWeek();
       return;
@@ -997,7 +981,7 @@
       });
     });
     state.roster = DEMO_STAFF.filter(function (p) { return p.name !== state.me.name; })
-      .map(function (p) { return { name: p.name, role: p.role }; });
+      .map(function (p) { return { name: p.name }; });
     recomputeDemoOverlaps();
   }
 
@@ -1015,10 +999,10 @@
       DEMO_STAFF.forEach(function (person) {
         if (person.name === state.me.name) return;
         const parsed = parseServerValue(state.demoWeek[key] && state.demoWeek[key][person.name]);
-        all.push({ name: person.name, role: person.role, text: parsed ? parsed.text : '', bands: parsed ? parsed.bands : [] });
+        all.push({ name: person.name, text: parsed ? parsed.text : '', bands: parsed ? parsed.bands : [] });
         if (!myBandIds || !parsed || parsed.off) return;
         if (sharesBand(myBandIds, parsed.bands)) {
-          matches.push({ name: person.name, role: person.role, text: parsed.text, bands: parsed.bands });
+          matches.push({ name: person.name, text: parsed.text, bands: parsed.bands });
         }
       });
       state.all[key] = all;
@@ -1193,7 +1177,7 @@
         const minutes = (s.name === DEMO_ME.name)
           ? DEMO_MONTH_MINUTES
           : Math.max(0, DEMO_MONTH_MINUTES - i * 480 + (i % 3) * 90);
-        return { name: s.name, role: s.role, minutes: minutes, days: Math.round(minutes / 240) };
+        return { name: s.name, minutes: minutes, days: Math.round(minutes / 240) };
       })
       .sort(function (a, b) { return b.minutes - a.minutes || (a.name < b.name ? -1 : 1); });
 
@@ -1204,7 +1188,7 @@
       const isMe = r.name === DEMO_ME.name;
       if (isMe) myRank = rank;
       return {
-        name: r.name, role: r.role,
+        name: r.name,
         hours: Math.round((r.minutes / 60) * 10) / 10,
         days: r.days, rank: rank, isMe: isMe,
       };
@@ -1357,9 +1341,7 @@
       const pct = Math.max(2, Math.round((row.hours / maxHours) * 100));
       return `<div class="rank-row${row.isMe ? ' me' : ''}">`
         + `<span class="rank-no">${row.rank}</span>`
-        + `<span class="rank-name">${esc(row.name)}`
-        + (row.role ? ` <span class="role-chip role ${mapRoleCls(row.role)}">${esc(row.role)}</span>` : '')
-        + `</span>`
+        + `<span class="rank-name">${esc(row.name)}</span>`
         + `<span class="rank-bar-wrap"><span class="rank-bar" style="width:${pct}%"></span></span>`
         + `<span class="rank-hours">${row.hours}</span>`
         + `</div>`;

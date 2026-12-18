@@ -21,7 +21,7 @@ const Auth = (function () {
 
   const state = {
     idToken: null,
-    profile: null,     // { role, email, name, roleTitle }
+    profile: null,     // { role, email, name }
     onAuthLost: null,  // 憑證失效時呼叫
     // 'google'（既定・管理頁）か 'line'（LIFF の員工頁）。
     // 後端はこの値で「どちらの id_token として検証するか」を決める。

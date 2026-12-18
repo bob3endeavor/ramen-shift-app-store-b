@@ -113,7 +113,7 @@ body.admin-body{ align-items:flex-start; }
 .admin-body .noren h1{ font-size:28px; line-height:36px; }
 
 /* ---------- タグ（管理員 / 示範 / LINE / 可提醒 … ぜんぶ同じ形） ---------- */
-.demo-badge,.admin-badge,.line-badge,.role-chip,
+.demo-badge,.admin-badge,.line-badge,
 .remind-preview .rr-mention{
   display:inline-block; font-family:'Noto Sans TC', sans-serif;
   font-size:12px; line-height:16px; font-weight:500; letter-spacing:0;
@@ -124,11 +124,6 @@ body.admin-body{ align-items:flex-start; }
   background:var(--chili); color:var(--paper);
 }
 .admin-badge{ background:var(--chili); color:var(--paper); }
-.role-chip{ background:var(--paper-2); color:var(--ink-2); border:1px solid var(--rule); }
-.role.mgr{ background:var(--today); color:#2b2007; border-color:transparent; }
-.role.chief{ background:var(--chili); color:var(--paper); border-color:transparent; }
-.role.pt{ background:var(--ok); color:#fff; border-color:transparent; }
-.role.support{ background:var(--off); color:#fff; border-color:transparent; }
 
 /* ---------- 同期バナー ---------- */
 .sync-banner{
@@ -442,7 +437,6 @@ table.admin-matrix th.total-col{ color:var(--board-ink-2); font-weight:400; }
 /* ---------- 名簿 ---------- */
 .roster-list{ display:flex; flex-direction:column; gap:4px; }
 .roster-row .r-name{ font-weight:500; flex:0 0 96px; }
-.roster-row .r-role{ color:var(--ink-3); flex:0 0 72px; }
 .roster-row .r-email{
   color:var(--ink-2); flex:1; text-align:right; word-break:break-all;
 }
@@ -661,7 +655,6 @@ table.admin-matrix th.total-col{ color:var(--board-ink-2); font-weight:400; }
   flex:0 0 auto; max-width:38%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   font-weight:500; color:var(--ink);
 }
-.rank-row .role-chip{ font-size:12px; }
 .rank-bar-wrap{ flex:1 1 auto; height:4px; border-radius:2px; background:var(--rule-2); overflow:hidden; }
 .rank-bar{ display:block; height:100%; background:var(--ink-3); border-radius:2px; }
 .rank-row.me .rank-bar{ background:var(--chili); }

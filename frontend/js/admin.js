@@ -16,7 +16,7 @@
     blockOffset: 1,  // 0=今期, 1=次期, -1=前期（Q26。預設看次期，也就是員工正在填的那個ブロック）
     weekTab: 0,      // 0=第1週 / 1=第2週（14日のうちどちらの7日を表に出すか。Q26）
     days: [],        // 14 Date objects（blockOffset が指すブロックぶん）
-    roster: [],      // [{name, role, email}]
+    roster: [],      // [{name, email}]
     data: {},        // { "YYYY-MM-DD": { name: rawCellText } }
     loading: false,
     signingIn: false,  // 登入流程進行中（避免重複觸發）
@@ -264,7 +264,7 @@
   async function loadRoster() {
     if (isDemoMode) {
       state.roster = DEMO_STAFF.map(function (s) {
-        return { name: s.name, role: s.role, email: DEMO_EMAILS[s.name] || '' };
+        return { name: s.name, email: DEMO_EMAILS[s.name] || '' };
       });
       $('rosterSheetLabel').textContent = I18N.t('adm.demoDataLabel');
       renderRoster();
@@ -433,7 +433,6 @@
       const bound = !!p.email;
       return `<div class="roster-row${bound ? '' : ' unbound'}">
         <span class="r-name">${p.name}</span>
-        <span class="r-role">${p.role || ''}</span>
         <span class="r-email">${bound ? p.email : I18N.t('adm.notBound')}</span>
       </div>`;
     }).join('');

@@ -36,9 +36,8 @@
 const SPREADSHEET_ID = '';
 
 const STAFF_START_ROW = 3;   // 員工資料從第 3 列開始
-const ROLE_COL = 1;          // A 欄 = 職稱
-const NAME_COL = 2;          // B 欄 = 姓名
-const EMAIL_COL = 3;         // C 欄 = Email（首次登入綁定後寫入）
+const NAME_COL = 1;          // A 欄 = 姓名
+const EMAIL_COL = 2;         // B 欄 = Email（首次登入綁定後寫入）
 const MAX_STAFF_ROWS = 200;  // 讀取員工名單時的保險上限
 
 const SHEET_NAME_RE = /排班班表\s*$/;
@@ -390,7 +389,7 @@ function readRoster_(sheet) {
   if (lastRow < STAFF_START_ROW) return [];
 
   const rows = sheet
-    .getRange(STAFF_START_ROW, ROLE_COL, lastRow - STAFF_START_ROW + 1, EMAIL_COL)
+    .getRange(STAFF_START_ROW, NAME_COL, lastRow - STAFF_START_ROW + 1, EMAIL_COL)
     .getValues();
 
   const roster = [];
@@ -399,7 +398,6 @@ function readRoster_(sheet) {
     if (!name) break;
     roster.push({
       row: STAFF_START_ROW + i,
-      role: String(rows[i][ROLE_COL - 1] || '').trim(),
       name: name,
       email: normEmail_(rows[i][EMAIL_COL - 1]),
     });
@@ -462,22 +460,14 @@ function rosterSheet_() {
  * ========================================================== */
 
 /**
- * 建立月份分頁時要寫入的員工名單。[職稱, 姓名]
+ * 建立月份分頁時要寫入的員工名單（姓名のみ）。
  * 執行 setupNewSpreadsheet() 前請先改成實際的名單；之後要增減人員，
- * 直接在試算表上編輯 A/B 欄即可，不用再動這段。
+ * 直接在試算表上編輯 A 欄即可，不用再動這段。
  */
 const SETUP_STAFF = [
-  ['正職', '山田太郎 TARO'],
-  ['內場組長', '張小龍'],
-  ['PT', '陳小芳'],
-  ['PT', '林小美'],
-  ['PT', '黃小強'],
-  ['PT', '李小華'],
-  ['PT', '小玉'],
-  ['PT', '美心'],
-  ['PT', '小雨'],
-  ['PT', '阿明'],
-  ['', 'Alex'],
+  'スタッフ01', 'スタッフ02', 'スタッフ03', 'スタッフ04',
+  'スタッフ05', 'スタッフ06', 'スタッフ07', 'スタッフ08',
+  'スタッフ09', 'スタッフ10', 'スタッフ11', 'スタッフ12',
 ];
 
 /**
@@ -498,10 +488,10 @@ function rosterForNewSheet_() {
     if (!sources[i]) continue;
     const roster = getRoster_(sources[i]);
     if (roster.length) {
-      return roster.map(function (p) { return [p.role, p.name, p.email]; });
+      return roster.map(function (p) { return [p.name, p.email]; });
     }
   }
-  return SETUP_STAFF.map(function (r) { return [r[0], r[1], '']; });
+  return SETUP_STAFF.map(function (name) { return [name, '']; });
 }
 
 /**
@@ -1128,7 +1118,6 @@ function createMonthSheet_(ss, year, month) {
   delete __rosterCache[name];
 
   // --- 第 1 列：欄位標題 + 日期 ---
-  sheet.getRange(1, ROLE_COL).setValue('職稱');
   sheet.getRange(1, NAME_COL).setValue('姓名');
   sheet.getRange(1, EMAIL_COL).setValue('Email');
 
@@ -1140,13 +1129,13 @@ function createMonthSheet_(ss, year, month) {
   }
   sheet.getRange(1, firstDataCol, 1, daysInMonth).setValues([dayNums]);
   sheet.getRange(2, firstDataCol, 1, daysInMonth).setValues([dayNames]);
-  sheet.getRange(2, ROLE_COL).setValue(year + ' 年 ' + month + ' 月');
+  sheet.getRange(2, NAME_COL).setValue(year + ' 年 ' + month + ' 月');
   invalidateHeader_(sheet);   // 1 行目を書いたので、下の refreshMonthHeader_ は読み直す
 
-  // --- 第 3 列起：員工名單（沿用現有分頁，含 C 欄 Email）---
+  // --- 第 3 列起：員工名單（沿用現有分頁，含 B 欄 Email）---
   const staff = rosterForNewSheet_();
   if (staff.length) {
-    sheet.getRange(STAFF_START_ROW, ROLE_COL, staff.length, EMAIL_COL)
+    sheet.getRange(STAFF_START_ROW, NAME_COL, staff.length, EMAIL_COL)
       .setValues(staff);
   }
   // rosterForNewSheet_() が「まだ空のこの分頁」を読んで空の名單を
@@ -1159,7 +1148,7 @@ function createMonthSheet_(ss, year, month) {
     .setFontWeight('bold')
     .setBackground(HEADER_BG)
     .setHorizontalAlignment('center');
-  sheet.getRange(1, ROLE_COL, 2, EMAIL_COL).setHorizontalAlignment('left');
+  sheet.getRange(1, NAME_COL, 2, EMAIL_COL).setHorizontalAlignment('left');
   sheet.getRange(1, 1, lastRow, lastCol)
     .setVerticalAlignment('middle')
     .setFontSize(10);
@@ -1170,7 +1159,6 @@ function createMonthSheet_(ss, year, month) {
   // データ行（3 行目以降）は白のまま。週末・祝日の印は見出し行だけに付ける。
   refreshMonthHeader_(sheet, year, month);
 
-  sheet.setColumnWidth(ROLE_COL, 88);
   sheet.setColumnWidth(NAME_COL, 92);
   sheet.setColumnWidth(EMAIL_COL, 190);
   // Email 欄は人が読むためのものではないので最初から隠しておく。
@@ -1358,7 +1346,7 @@ function verifyIdToken_(idToken) {
 
 /**
  * 驗證 token 並反查身分。
- * { ok:true, email, role:'admin'|'employee'|'unregistered', name, roleTitle, row }
+ * { ok:true, email, role:'admin'|'employee'|'unregistered', name, row }
  */
 function resolveIdentity_(idToken, authKind) {
   // 員工は LIFF（LINE）、管理員は Google。入口が 2 つになっただけで、
@@ -1379,7 +1367,7 @@ function resolveIdentity_(idToken, authKind) {
   if (!sheet) {
     // 名單分頁還沒建立時，純管理員仍然要能登入（才能去管理頁看狀況）
     if (isAdmin) {
-      return { ok: true, email: email, isAdmin: true, role: 'admin', name: '', roleTitle: '管理員' };
+      return { ok: true, email: email, isAdmin: true, role: 'admin', name: '' };
     }
     return { ok: false, error: 'roster_sheet_not_found' };
   }
@@ -1395,14 +1383,13 @@ function resolveIdentity_(idToken, authKind) {
       isAdmin: isAdmin,
       role: 'employee',
       name: me.name,
-      roleTitle: me.role,
       row: me.row,
     };
   }
 
   // 名單裡沒有，但在管理員名單內 → 純管理員（不排自己的班）
   if (isAdmin) {
-    return { ok: true, email: email, isAdmin: true, role: 'admin', name: '', roleTitle: '管理員' };
+    return { ok: true, email: email, isAdmin: true, role: 'admin', name: '' };
   }
 
   // 以前はここで「まだ Email が入っていない姓名」を全部返していた。
@@ -1722,7 +1709,7 @@ function collectUnsubmitted_(dates) {
 
     roster.forEach(function (person, i) {
       if (!byName[person.name]) {
-        byName[person.name] = { name: person.name, role: person.role, missing: 0, filled: 0 };
+        byName[person.name] = { name: person.name, missing: 0, filled: 0 };
         order.push(person.name);
       }
       const text = String(colValues[i][0] == null ? '' : colValues[i][0]).trim();
@@ -1912,7 +1899,7 @@ function dayShiftList_(dateStr) {
     const shift = parseShiftCell_(colValues[i][0]);
     if (!shift || shift.off) return;
     shift.bands.forEach(function (b) {
-      list.push({ name: person.name, role: person.role, start: b.start, end: b.end });
+      list.push({ name: person.name, start: b.start, end: b.end });
     });
   });
 
@@ -2102,7 +2089,7 @@ function runReminder_(opts) {
     total: result.everyone.length,
     missingSheets: result.missingSheets,
     targets: result.targets.map(function (p) {
-      return { name: p.name, role: p.role, missing: p.missing, remindable: !!remindable[p.name] };
+      return { name: p.name, missing: p.missing, remindable: !!remindable[p.name] };
     }),
     preview: buildReminderPreview_(result, remindable),
   };
@@ -3026,7 +3013,6 @@ function resolveLineIdentity_(idToken) {
       canOpenAdmin: !!(me.email && getAdminEmails_().indexOf(me.email) !== -1),
       role: 'employee',
       name: me.name,
-      roleTitle: me.role,
       row: me.row,
     };
   }
@@ -3086,7 +3072,7 @@ function linkLineAccount_(who, body) {
     const saved = linkLineUser_(name, who.lineUserId, who.lineDisplayName || '');
     if (!saved.ok) return jsonOut_({ ok: false, error: saved.error });
 
-    return jsonOut_({ ok: true, name: name, roleTitle: target.role });
+    return jsonOut_({ ok: true, name: name });
   } finally {
     lock.releaseLock();
   }
@@ -3214,7 +3200,6 @@ function whoamiData_(who) {
   };
   out.auth = who.auth || 'google';
   if (who.role === 'employee') {
-    out.roleTitle = who.roleTitle || '';
     // LINE 連携の導線を出すかどうかを員工頁が判断できるようにする。
     // LIFF から来ている場合は当然すでに紐付いているので、導線は出さない。
     out.lineLoginReady = who.auth === 'line' ? false : lineLoginReady_();
@@ -3270,7 +3255,7 @@ function adminWeek_(dates) {
       dayData[person.name] = colValues[i][0] || '';
       if (!seen[person.name]) {
         seen[person.name] = true;
-        merged.push({ name: person.name, role: person.role, email: person.email });
+        merged.push({ name: person.name, email: person.email });
       }
     });
     result[dateStr] = dayData;
@@ -3344,11 +3329,11 @@ function dayOverlapData_(who, dateStr) {
     if (person.name === who.name) return;
     const shift = parseShiftCell_(colValues[i][0]);
     const bands = shift ? shift.bands : [];
-    all.push({ name: person.name, role: person.role, text: shift ? shift.text : '', bands: bands });
+    all.push({ name: person.name, text: shift ? shift.text : '', bands: bands });
     const sharesBand = myBandIds && !!shift && !shift.off &&
       bands.some(function (b) { return b.id && myBandIds.indexOf(b.id) !== -1; });
     if (sharesBand) {
-      matches.push({ name: person.name, role: person.role, text: shift.text, bands: bands });
+      matches.push({ name: person.name, text: shift.text, bands: bands });
     }
   });
   return { mine: myRaw, matches: matches, all: all };
@@ -3371,14 +3356,14 @@ function employeeWeekData_(who, dates) {
     day.all.forEach(function (p) {
       if (seen[p.name]) return;
       seen[p.name] = true;
-      roster.push({ name: p.name, role: p.role });
+      roster.push({ name: p.name });
     });
   });
 
   return {
     ok: true,
     role: 'employee',
-    me: { name: who.name, role: who.roleTitle || '' },
+    me: { name: who.name },
     mine: mine,
     overlaps: overlaps,
     all: all,
@@ -3467,7 +3452,7 @@ function confirmedWeekData_(dates) {
     people.forEach(function (person, i) {
       if (!seen[person.name]) {
         seen[person.name] = true;
-        roster.push({ name: person.name, role: person.role });
+        roster.push({ name: person.name });
       }
       items.forEach(function (it) {
         const c = it.col - minCol;
@@ -3549,7 +3534,7 @@ function monthMinutesByPerson_(sheet, throughDay) {
       const mins = shiftMinutes_(shift);
       if (mins > 0) { minutes += mins; days++; }
     }
-    return { name: person.name, role: person.role, minutes: minutes, days: days, offDays: offDays };
+    return { name: person.name, minutes: minutes, days: days, offDays: offDays };
   });
 }
 
@@ -3623,7 +3608,7 @@ function monthHoursData_(who, p) {
 }
 
 /**
- * [{name, role, minutes, days}] を受けて rank を振る。
+ * [{name, minutes, days}] を受けて rank を振る。
  * minutes の降順、同じなら姓名順。同数は同順位、次は人数ぶん飛ばす（1,2,2,4）。
  */
 function rankRows_(rows) {
@@ -3644,12 +3629,12 @@ function rankRows_(rows) {
 }
 
 /**
- * ランキングの 1 行を前端向けに詰め直す。name/role/hours/days/rank/isMe だけ。
+ * ランキングの 1 行を前端向けに詰め直す。name/hours/days/rank/isMe だけ。
  * getRoster_() の行は email を持っているので、展開して渡さず 1 つずつ詰める
  * （confirmedWeekData_ が同じ理由で同じことをしている）。
  */
 function rankingPublicRow_(r, isMe) {
-  return { name: r.name, role: r.role, hours: round1_(r.minutes / 60), days: r.days, rank: r.rank, isMe: isMe };
+  return { name: r.name, hours: round1_(r.minutes / 60), days: r.days, rank: r.rank, isMe: isMe };
 }
 
 /**
@@ -3741,7 +3726,7 @@ function handleGetAdminRoster_(who) {
     spreadsheetUrl: ss_().getUrl(),
     sheetUrl: sheetUrl_(sheet),
     roster: getRoster_(sheet).map(function (p) {
-      return { name: p.name, role: p.role, email: p.email };
+      return { name: p.name, email: p.email };
     }),
   });
 }
@@ -4344,8 +4329,8 @@ function selfTest() {
   }
 
   const dayMsg = buildDayShiftMessage_('2026-10-29', [
-    { name: '李小華', role: '', start: '11:00', end: '15:00' },
-    { name: '王大明', role: '', start: '11:00', end: '21:30' },
+    { name: '李小華', start: '11:00', end: '15:00' },
+    { name: '王大明', start: '11:00', end: '21:30' },
   ], { '李小華': 'U00000000000000000000000000000001' });
   // v1 の text に mention を載せても LINE は黙って捨てる。型が textV2 であることが前提
   eq('型は textV2', dayMsg.type, 'textV2');
@@ -4361,14 +4346,14 @@ function selfTest() {
 
   // 綁定済みが 0 人なら {キー} が無いので substitution も付けない
   const noMention = buildDayShiftMessage_('2026-10-29', [
-    { name: '王大明', role: '', start: '11:00', end: '21:30' },
+    { name: '王大明', start: '11:00', end: '21:30' },
   ], {});
   eq('メンション対象が居なければ substitution を付けない', 'substitution' in noMention, false);
   checkSubstitution('綁定が 0 人', noMention);
 
   // 姓名に「{」が混ざっても本文が壊れない（{{ に重ねる）
   const braced = buildDayShiftMessage_('2026-10-29', [
-    { name: '{王}', role: '', start: '11:00', end: '21:30' },
+    { name: '{王}', start: '11:00', end: '21:30' },
   ], {});
   eq('姓名の { は {{ にエスケープする', braced.text.indexOf('{{王}') !== -1, true);
   checkSubstitution('姓名に波括弧', braced);
@@ -4438,10 +4423,10 @@ function selfTest() {
 
   // --- 本月時數排名
   const rankSample = rankRows_([
-    { name: '王', role: '', minutes: 100, days: 5 },
-    { name: '李', role: '', minutes: 300, days: 10 },
-    { name: '張', role: '', minutes: 300, days: 10 },
-    { name: '陳', role: '', minutes: 0, days: 0 },
+    { name: '王', minutes: 100, days: 5 },
+    { name: '李', minutes: 300, days: 10 },
+    { name: '張', minutes: 300, days: 10 },
+    { name: '陳', minutes: 0, days: 0 },
   ]);
   eq('時數の多い順（同時數は姓名順）', rankSample[0].name, '張');
   eq('同時數は同順位', rankSample[1].rank, rankSample[0].rank);
@@ -4452,7 +4437,7 @@ function selfTest() {
 
   eq('rowsにemailは入らない（姓名を全員に見せる機能なので漏れの入口になりやすい）',
     'email' in rankingPublicRow_(
-      { name: '王', role: '', minutes: 60, days: 1, rank: 1, email: 'x@example.com' }, false),
+      { name: '王', minutes: 60, days: 1, rank: 1, email: 'x@example.com' }, false),
     false);
 
   // --- 薪資模擬（STEP 3：設定の保存・引き継ぎ）

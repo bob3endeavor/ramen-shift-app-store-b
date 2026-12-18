@@ -13,17 +13,17 @@
  * 各配列も14要素にした。
  */
 const DEMO_STAFF = [
-  {name:"山田太郎 TARO", role:"正職"},
-  {name:"張小龍", role:"內場組長"},
-  {name:"陳小芳", role:"PT"},
-  {name:"林小美", role:"PT"},
-  {name:"黃小強", role:"PT"},
-  {name:"李小華", role:"PT"},
-  {name:"小玉", role:"PT"},
-  {name:"美心", role:"PT"},
-  {name:"小雨", role:"PT"},
-  {name:"阿明", role:"PT"},
-  {name:"Alex", role:""},
+  {name:"山田太郎 TARO"},
+  {name:"張小龍"},
+  {name:"陳小芳"},
+  {name:"林小美"},
+  {name:"黃小強"},
+  {name:"李小華"},
+  {name:"小玉"},
+  {name:"美心"},
+  {name:"小雨"},
+  {name:"阿明"},
+  {name:"Alex"},
 ];
 /** 14日ぶん（次期ブロックと同じ長さ）。複数バンドの日も混ぜてある（張小龍の4日目） */
 const DEMO_PATTERNS = {
@@ -43,7 +43,7 @@ const DEMO_PATTERNS = {
 };
 
 /** 示範模式下「登入的人」是誰（對應 whoami 的回傳） */
-const DEMO_ME = { name: "李小華", role: "PT", email: "demo.staff@example.com" };
+const DEMO_ME = { name: "李小華", email: "demo.staff@example.com" };
 
 /**
  * 示範模式下、過去の週（Q25: 7日單位）のどれかを選んだときに見せる

@@ -133,9 +133,9 @@ test('確定色が cellColorStatus_ に意図どおり判定される', () => {
  * 成功に見える）をここで固定しておく。
  * ========================================================== */
 
-/** 標準の 1 行目：A=職稱 B=姓名 C=Email、D 欄から 1..daysInMonth */
+/** 標準の 1 行目：A=姓名 B=Email（Q48：職稱列は削除済み）、C 欄から 1..daysInMonth */
 function canonicalHeaderRow(daysInMonth) {
-  const row = ['職稱', '姓名', 'Email'];
+  const row = ['姓名', 'Email'];
   for (let d = 1; d <= daysInMonth; d++) row.push(d);
   return row;
 }
@@ -173,7 +173,7 @@ function fakeHeaderSheet(name, headerRow) {
   };
 }
 
-const FIRST_DAY_COL = 4;                    // D 欄 = 1 日
+const FIRST_DAY_COL = 3;                    // C 欄 = 1 日
 const colOf = (day) => FIRST_DAY_COL + day - 1;
 
 test('見出しは土日と祝日だけ赤くなる（2026年12月・組み込みの祝日表）', () => {
@@ -279,7 +279,7 @@ test('祝日表の status（今年と来年が入っているか・本月の件�
 
 test('旧版が週末に塗った色だけを消す（手で塗った色は触らない・空の名簿は 0）', () => {
   const daysInMonth = 31;
-  const roster = [['經理', '王小明', ''], ['內場', '張小龍', '']];
+  const roster = [['王小明', ''], ['張小龍', '']];
   const bgs = roster.map(() => new Array(daysInMonth).fill('#ffffff'));
   bgs[0][4] = g.OLD_SUNDAY_BG_;             // 旧版の日曜色
   bgs[1][5] = g.OLD_SATURDAY_BG_.toUpperCase();  // 大文字でも消す
@@ -322,31 +322,31 @@ test('旧版が週末に塗った色だけを消す（手で塗った色は触�
  * データが 1 日ずれて、全員の希望が別の日の欄として読み書きされた。
  * ========================================================== */
 
-test('標準の版面は D 欄から 1 日', () => {
+test('標準の版面は C 欄から 1 日', () => {
   const map = g.monthDayColumnMap_(canonicalHeaderRow(31), 31);
-  eqDeep('1 日は D 欄（4）', map.cols[1], 4);
-  eqDeep('31 日は AH 欄（34）', map.cols[31], 34);
+  eqDeep('1 日は C 欄（3）', map.cols[1], 3);
+  eqDeep('31 日は AG 欄（33）', map.cols[31], 33);
   eqDeep('異常なし', map.problems, []);
 });
 
 test('ずれた版面でも、日付欄は 1 行目から引く', () => {
-  // D 欄に手で足した「11/30」があり、1 日は E 欄から始まる版面（本番で起きた形）
-  const header = ['職稱', '姓名', 'Email', '11/30'].concat(canonicalHeaderRow(31).slice(3));
+  // C 欄に手で足した「11/30」があり、1 日は D 欄から始まる版面（本番で起きた形）
+  const header = ['姓名', 'Email', '11/30'].concat(canonicalHeaderRow(31).slice(2));
   const map = g.monthDayColumnMap_(header, 31);
-  eqDeep('1 日は E 欄（5）', map.cols[1], 5);
-  eqDeep('31 日は AI 欄（35）', map.cols[31], 35);
+  eqDeep('1 日は D 欄（4）', map.cols[1], 4);
+  eqDeep('31 日は AH 欄（34）', map.cols[31], 34);
   eqDeep('ずれていること自体は異常ではない', map.problems, []);
 });
 
 test('日付の重複・欠けは黙って直さずに報告する', () => {
   const dup = canonicalHeaderRow(31).concat([31]);   // 末尾に 31 の複製（事故の残骸）
   const r1 = g.monthDayColumnMap_(dup, 31);
-  eqDeep('重複しても一番左の欄を使う', r1.cols[31], 34);
+  eqDeep('重複しても一番左の欄を使う', r1.cols[31], 33);
   eqDeep('重複を 1 件報告する', r1.problems.length, 1);
   eqDeep('どの日かを言う', r1.problems[0].indexOf('31') >= 0, true);
 
   const missing = canonicalHeaderRow(31);
-  missing[3 + 7 - 1] = '';                           // 7 日の見出しが消えている
+  missing[2 + 7 - 1] = '';                           // 7 日の見出しが消えている
   const r2 = g.monthDayColumnMap_(missing, 31);
   eqDeep('欠けた日は勝手に埋めない', r2.cols[7], undefined);
   eqDeep('欠けを報告する', r2.problems.length, 1);
@@ -357,26 +357,26 @@ test('日付に読めない見出しは日付欄にしない（跨月の鏡像�
   const header = canonicalHeaderRow(30).concat(['12/1', '12/2', new Date(2026, 11, 3)]);
   const map = g.monthDayColumnMap_(header, 30);
   eqDeep('30 日ぶんだけ', Object.keys(map.cols).length, 30);
-  eqDeep('1 日は D 欄のまま', map.cols[1], 4);
+  eqDeep('1 日は C 欄のまま', map.cols[1], 3);
   eqDeep('異常なし', map.problems, []);
 });
 
 test('見出しの更新は 1 行目を書き換えない（2026-12 の事故の再発防止）', () => {
-  const header = ['職稱', '姓名', 'Email', '11/30'].concat(canonicalHeaderRow(31).slice(3));
+  const header = ['姓名', 'Email', '11/30'].concat(canonicalHeaderRow(31).slice(2));
   const sheet = fakeHeaderSheet('12月排班班表（test-shifted）', header);
 
   const problems = g.refreshMonthHeader_(sheet, 2026, 12);
 
   eqDeep('異常なし', problems, []);
   eqDeep('1 行目は 1 回も書かない', sheet.wrote[1], undefined);
-  eqDeep('12/1（火）の星期は E 欄', sheet.wrote[2][5], '二');
-  eqDeep('12/7（月）の星期は K 欄', sheet.wrote[2][11], '一');
-  eqDeep('12/31（木）の星期は AI 欄', sheet.wrote[2][35], '四');
-  eqDeep('手で足した 11/30 の欄は書き換えない', sheet.wrote[2][4], undefined);
-  eqDeep('12/5（土）は I 欄が赤', sheet.painted[9].bg, g.WEEKEND_HEADER_BG);
-  eqDeep('12/6（日）は J 欄が赤', sheet.painted[10].bg, g.WEEKEND_HEADER_BG);
-  eqDeep('12/25（祝日）は AC 欄が赤', sheet.painted[29].bg, g.WEEKEND_HEADER_BG);
-  eqDeep('11/30 の欄は塗らない', sheet.painted[4], undefined);
+  eqDeep('12/1（火）の星期は D 欄', sheet.wrote[2][4], '二');
+  eqDeep('12/7（月）の星期は J 欄', sheet.wrote[2][10], '一');
+  eqDeep('12/31（木）の星期は AH 欄', sheet.wrote[2][34], '四');
+  eqDeep('手で足した 11/30 の欄は書き換えない', sheet.wrote[2][3], undefined);
+  eqDeep('12/5（土）は H 欄が赤', sheet.painted[8].bg, g.WEEKEND_HEADER_BG);
+  eqDeep('12/6（日）は I 欄が赤', sheet.painted[9].bg, g.WEEKEND_HEADER_BG);
+  eqDeep('12/25（祝日）は AB 欄が赤', sheet.painted[28].bg, g.WEEKEND_HEADER_BG);
+  eqDeep('11/30 の欄は塗らない', sheet.painted[3], undefined);
 });
 
 test('星期ラベルは毎回その年で書き直す（年を越した分頁の使い回し）', () => {
@@ -384,8 +384,8 @@ test('星期ラベルは毎回その年で書き直す（年を越した分頁�
   // 2025/12/1=月、2026/12/1=火。ラベルと色は必ず同じ (year, month) から出す。
   const sheet = fakeHeaderSheet('12月排班班表（test-dow-year）');
   g.refreshMonthHeader_(sheet, 2026, 12);
-  eqDeep('2026/12/1 は火曜', sheet.wrote[2][4], '二');
-  eqDeep('2026/12/31 は木曜', sheet.wrote[2][34], '四');
+  eqDeep('2026/12/1 は火曜', sheet.wrote[2][3], '二');
+  eqDeep('2026/12/31 は木曜', sheet.wrote[2][33], '四');
 });
 
 test('標題列の異常は refreshMonthHeader_ が返す（呼び出し側が名指しで言う）', () => {
@@ -394,7 +394,7 @@ test('標題列の異常は refreshMonthHeader_ が返す（呼び出し側が�
   const problems = g.refreshMonthHeader_(sheet, 2026, 12);
   eqDeep('報告は 1 件', problems.length, 1);
   eqDeep('重複した 31 を言う', problems[0].indexOf('31') >= 0, true);
-  eqDeep('それでも星期は書く', sheet.wrote[2][4], '二');
+  eqDeep('それでも星期は書く', sheet.wrote[2][3], '二');
 });
 
 /* ============================================================
@@ -577,13 +577,13 @@ test('blockIndexOf_ と blockDatesOf_ は往復する', () => {
 });
 
 /* ------------------------------------------------------------
- * 名簿＋日付欄を持つ分頁のふり（Q48 未実施なので A=職稱/B=姓名/C=Email のまま）。
+ * 名簿＋日付欄を持つ分頁のふり（Q48：職稱列は削除済み。A=姓名/B=Email）。
  * monthSheet_ 経由で locateDate_ が見つけられるよう __setFakeSpreadsheet に登録する。
  * __sheetCache 等は g 全体で使い回しなので、テストごとに別の (year, month) /
  * 分頁名を使ってキャッシュ衝突を避ける。
  * ---------------------------------------------------------- */
 function fakeMonthSheet(name, daysInMonth, people) {
-  const header = ['職稱', '姓名', 'Email'];
+  const header = ['姓名', 'Email'];
   for (let d = 1; d <= daysInMonth; d++) header.push(d);
   const overwritten = {};   // row -> col -> value。setValue で書いた分だけ上書きして読み戻す。
 
@@ -593,15 +593,15 @@ function fakeMonthSheet(name, daysInMonth, people) {
     if (row === 2) return '';
     const person = people[row - STAFF_START_ROW_];
     if (!person) return '';
-    if (col === 2) return person.name;
-    if (col <= 3) return '';
-    const day = col - 3;
+    if (col === 1) return person.name;
+    if (col <= 2) return '';
+    const day = col - 2;
     return (person.cells && person.cells[day]) || '';
   }
   function colorAt(row, col) {
     const person = people[row - STAFF_START_ROW_];
-    if (!person || col <= 3) return '#ffffff';
-    const day = col - 3;
+    if (!person || col <= 2) return '#ffffff';
+    const day = col - 2;
     return (person.colors && person.colors[day]) || '#ffffff';
   }
   function slice(row, col, numRows, numCols, fn) {
@@ -944,7 +944,7 @@ test('handleSubmitShift_：bad_band はセルを書き換えずに拒否を返�
   ));
   eqDeep('bad_band で拒否', result, { ok: false, error: 'bad_band' });
   eqDeep('セルは書き換わらない（既存値のまま）',
-    sheet.getRange(STAFF_START_ROW_, 5).getDisplayValue(), '10:00\n15:00');
+    sheet.getRange(STAFF_START_ROW_, 4).getDisplayValue(), '10:00\n15:00');
 });
 
 test('handleSubmitShift_：有効な複数バンドはdeclared順のセル文字列を書く', () => {
@@ -959,7 +959,7 @@ test('handleSubmitShift_：有効な複数バンドはdeclared順のセル文字
   ));
   eqDeep('ok:true', result.ok, true);
   eqDeep('書き込んだ値はランチ→早番のdeclared順',
-    sheet.getRange(STAFF_START_ROW_, 6).getDisplayValue(), '10:00\n15:00\n17:00\n24:00');
+    sheet.getRange(STAFF_START_ROW_, 5).getDisplayValue(), '10:00\n15:00\n17:00\n24:00');
 });
 
 test('handleSubmitShift_：off は「休み」、clear は空文字をセルに書く', () => {
@@ -969,8 +969,8 @@ test('handleSubmitShift_：off は「休み」、clear は空文字をセルに�
   g.__setFakeSpreadsheet(fakeSpreadsheetWithSheet(sheet));
 
   JSON.parse(g.handleSubmitShift_({ role: 'employee', name: '本人' }, { date: '2027-09-04', off: true }));
-  eqDeep('off は「休み」', sheet.getRange(STAFF_START_ROW_, 7).getDisplayValue(), '休み');
+  eqDeep('off は「休み」', sheet.getRange(STAFF_START_ROW_, 6).getDisplayValue(), '休み');
 
   JSON.parse(g.handleSubmitShift_({ role: 'employee', name: '本人' }, { date: '2027-09-02', clear: true }));
-  eqDeep('clear は空文字', sheet.getRange(STAFF_START_ROW_, 5).getDisplayValue(), '');
+  eqDeep('clear は空文字', sheet.getRange(STAFF_START_ROW_, 4).getDisplayValue(), '');
 });
