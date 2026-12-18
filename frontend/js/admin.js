@@ -1,12 +1,15 @@
 /**
  * Ming Ramen Bar - 管理員頁邏輯（admin.html）
- * 依賴載入順序：config.js -> demo-data.js -> auth.js -> admin.js
+ * 依賴載入順序：i18n.js -> config.js -> demo-data.js -> auth.js -> admin.js
  *
  * 管理員資格完全由後端判斷（Email 是否在 Script Properties 的
  * ADMIN_EMAILS 內），前端只是把畫面藏起來，不構成安全邊界。
  */
 (async function () {
   const DOW_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+  const DOW_JA = ['日', '月', '火', '水', '木', '金', '土'];
+  /** 曜日の1文字表記。Q22: 画面UIは言語切替の対象（試算表・LINE通知文は対象外） */
+  function dow(w) { return (I18N.getLang() === 'zh' ? DOW_ZH : DOW_JA)[w]; }
 
   const state = {
     email: null,
@@ -126,7 +129,7 @@
 
   /** 失敗時は行き止まりにせず、バナー自体を押して再試行できるようにする */
   function showRetryBanner(text, retryFn) {
-    showBanner('error', text + '（點一下重試）');
+    showBanner('error', text + I18N.t('common.retrySuffix'));
     syncBanner.style.cursor = 'pointer';
     syncBanner.onclick = function () {
       hideBanner();
@@ -151,7 +154,7 @@
   async function boot() {
     if (isDemoMode) {
       $('demoBadge').style.display = 'inline-block';
-      showBanner('warn', '尚未設定後端／Google 登入，目前為示範模式');
+      showBanner('warn', I18N.t('adm.demoWarnBanner'));
       state.email = DEMO_ADMIN.email;
       await enterAdmin();
       return;
@@ -198,8 +201,8 @@
       return;
     }
 
-    setAuthBusy(true, '登入成功，確認身分中…');
-    showBanner('ok', '登入成功，讀取資料中…');
+    setAuthBusy(true, I18N.t('adm.signInSuccessChecking'));
+    showBanner('ok', I18N.t('adm.signInSuccessLoading'));
     try {
       const who = await Auth.whoami();
       setAuthBusy(false);
@@ -263,7 +266,7 @@
       state.roster = DEMO_STAFF.map(function (s) {
         return { name: s.name, role: s.role, email: DEMO_EMAILS[s.name] || '' };
       });
-      $('rosterSheetLabel').textContent = '示範資料';
+      $('rosterSheetLabel').textContent = I18N.t('adm.demoDataLabel');
       renderRoster();
       // 名單は班表のあとに入るので、ここで描き直さないと行が出ない
       if (state.days.length) renderMatrix();
@@ -272,7 +275,7 @@
 
     const res = await Auth.get('getAdminRoster');
     if (!res.ok) {
-      showBanner('error', '無法讀取員工名單：' + Auth.describeError(res.error));
+      showBanner('error', I18N.t('adm.cantLoadRoster') + Auth.describeError(res.error));
       return;
     }
     state.roster = res.roster || [];
@@ -284,7 +287,7 @@
 
   /** ブロック（14日）の範囲ラベル */
   function blockRangeLabel() {
-    return `${fmtMD(state.days[0])}（一）〜 ${fmtMD(state.days[13])}（日）`;
+    return `${fmtMD(state.days[0])}（${dow(1)}）〜 ${fmtMD(state.days[13])}（${dow(0)}）`;
   }
 
   async function loadWeek() {
@@ -308,7 +311,7 @@
       return;
     }
 
-    showBanner('ok', '讀取班表中…');
+    showBanner('ok', I18N.t('adm.loadingShifts'));
     // Q16: 一度に14日ぶん読む（employeeWeekData_/adminWeek_ は任意長の dates を受ける）
     const res = await Auth.get('getWeek', {
       dates: state.days.map(ymd).join(','),
@@ -317,7 +320,7 @@
     state.loading = false;
 
     if (!res.ok) {
-      showRetryBanner('無法讀取班表：' + Auth.describeError(res.error), loadWeek);
+      showRetryBanner(I18N.t('adm.cantLoadShifts') + Auth.describeError(res.error), loadWeek);
       return;
     }
     if (res.roster && res.roster.length) state.roster = res.roster;
@@ -330,7 +333,7 @@
       return cell && cell.__error;
     });
     if (missing.length) {
-      showBanner('warn', `有 ${missing.length} 天所屬的月份分頁尚未建立`);
+      showBanner('warn', I18N.t('adm.missingMonthSheets', { n: missing.length }));
     } else {
       hideBanner();
     }
@@ -381,13 +384,13 @@
     const days = state.days.slice(state.weekTab * 7, state.weekTab * 7 + 7);
 
     const thead = document.createElement('tr');
-    thead.innerHTML = `<th class="name-col">員工</th>` +
+    thead.innerHTML = `<th class="name-col">${I18N.t('adm.table.staffHeader')}</th>` +
       days.map(function (d) {
         const w = d.getDay();
         const cls = w === 6 ? 'sat' : (w === 0 ? 'sun' : '');
-        return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${DOW_ZH[w]}</span></th>`;
+        return `<th class="${cls}">${fmtMD(d)}<br><span class="th-dow">${dow(w)}</span></th>`;
       }).join('') +
-      `<th class="total-col">時數</th>`;
+      `<th class="total-col">${I18N.t('adm.table.hoursHeader')}</th>`;
     table.appendChild(thead);
 
     let grandMinutes = 0;
@@ -403,7 +406,7 @@
 
         const parsed = parseServerValue(dayData[person.name]);
         if (!parsed) { cells += `<td>　</td>`; return; }
-        if (parsed.off) { cells += `<td class="off">休</td>`; return; }
+        if (parsed.off) { cells += `<td class="off">${I18N.t('common.offShort')}</td>`; return; }
 
         minutes += bandsMinutes(parsed.bands);
         cells += `<td>${parsed.text}</td>`;
@@ -417,7 +420,7 @@
     });
 
     const total = Math.round((grandMinutes / 60) * 10) / 10;
-    $('weekStatLabel').textContent = `本週合計 ${total} 小時`;
+    $('weekStatLabel').textContent = I18N.t('adm.roster.weekTotal', { hours: total });
   }
 
   /* ---------------- 員工帳號綁定狀態 ---------------- */
@@ -431,7 +434,7 @@
       return `<div class="roster-row${bound ? '' : ' unbound'}">
         <span class="r-name">${p.name}</span>
         <span class="r-role">${p.role || ''}</span>
-        <span class="r-email">${bound ? p.email : '尚未綁定'}</span>
+        <span class="r-email">${bound ? p.email : I18N.t('adm.notBound')}</span>
       </div>`;
     }).join('');
   }
@@ -439,28 +442,26 @@
   /* ============================================================
    * LINE 催繳提醒
    * ------------------------------------------------------------
-   * 設定值（開關／星期／時段）存在 Script Properties，實際的排程是
+   * 設定値（開關／星期／時段）存在 Script Properties，實際的排程是
    * Apps Script 的時間驅動觸發器。這個面板只是把它包成店長也能改的樣子，
    * 權限一樣由後端的 ADMIN_EMAILS 把關。
    * ========================================================== */
 
-  const WEEKDAY_OPTIONS = [
-    { v: 1, label: '星期一' }, { v: 2, label: '星期二' }, { v: 3, label: '星期三' },
-    { v: 4, label: '星期四' }, { v: 5, label: '星期五' }, { v: 6, label: '星期六' },
-    { v: 7, label: '星期日' },
-  ];
+  function weekdayOptions() {
+    return [1, 2, 3, 4, 5, 6, 7].map(function (v) { return { v: v, label: I18N.t('adm.weekday.' + v) }; });
+  }
 
   function fillRemindSelects() {
-    $('remindWeekday').innerHTML = WEEKDAY_OPTIONS.map(function (o) {
+    $('remindWeekday').innerHTML = weekdayOptions().map(function (o) {
       return `<option value="${o.v}">${o.label}</option>`;
     }).join('');
     let hours = '';
-    for (let h = 0; h < 24; h++) hours += `<option value="${h}">${h} 時台</option>`;
+    for (let h = 0; h < 24; h++) hours += `<option value="${h}">${I18N.t('adm.hourSlot', { h: h })}</option>`;
     $('remindHour').innerHTML = hours;
   }
 
   function weekdayLabel(v) {
-    const hit = WEEKDAY_OPTIONS.find(function (o) { return o.v === Number(v); });
+    const hit = weekdayOptions().find(function (o) { return o.v === Number(v); });
     return hit ? hit.label : '—';
   }
 
@@ -488,18 +489,18 @@
         ] },
       });
       remindBusy(true);
-      setRemindMsg('warn', '示範模式：設定不會真的儲存。');
+      setRemindMsg('warn', I18N.t('adm.remind.demoNote'));
       return;
     }
 
     const res = await Auth.get('getReminderConfig');
     if (!res.ok) {
       // 後端がまだ古い（この機能を貼っていない）ときは責めずに案内だけ出す
-      $('remindStatus').textContent = '尚未啟用';
+      $('remindStatus').textContent = I18N.t('adm.remind.statusDisabled');
       $('remindPreview').innerHTML = '';
       $('remindSetup').innerHTML = res.error === 'unknown action'
-        ? '後端（Apps Script）還沒更新到含有這個功能的版本。請把 <code>apps-script/Code.gs</code> 重新貼上，並「部署 &gt; 管理部署作業」建立新版本。'
-        : '無法讀取提醒設定：' + Auth.describeError(res.error);
+        ? I18N.t('adm.remind.backendOutdated')
+        : I18N.t('adm.cantLoadRemindConfig') + Auth.describeError(res.error);
       remindBusy(true);
       renderNotify(null);
       return;
@@ -516,8 +517,8 @@
     $('remindHour').value = String(cfg.hour == null ? 12 : cfg.hour);
 
     $('remindStatus').textContent = cfg.enabled
-      ? `每${weekdayLabel(cfg.weekday)} ${cfg.hour} 時台`
-      : '目前未啟用';
+      ? I18N.t('adm.remind.statusEnabled', { weekday: weekdayLabel(cfg.weekday), hour: cfg.hour })
+      : I18N.t('adm.remind.statusDisabled');
 
     renderRemindPreview(res.preview, res.remindable || []);
     renderRemindSetup(line, res);
@@ -531,16 +532,16 @@
     if (!preview) { box.innerHTML = ''; return; }
 
     if (!preview.ok && preview.error === 'no_month_sheet_for_next_week') {
-      box.innerHTML = `<div class="remind-empty">下週所屬的月份分頁還沒建立，現在無法計算未提出名單。</div>`;
+      box.innerHTML = `<div class="remind-empty">${I18N.t('adm.remind.noNextWeekSheet')}</div>`;
       return;
     }
 
     const range = preview.dates && preview.dates.length
       ? `${fmtMD(new Date(preview.dates[0] + 'T00:00:00'))}〜${fmtMD(new Date(preview.dates[preview.dates.length - 1] + 'T00:00:00'))}`
-      : '下週';
+      : I18N.t('adm.nextWeekWord');
 
     if (!preview.targets || !preview.targets.length) {
-      box.innerHTML = `<div class="remind-empty">${range} 全員都填完了，這週不會發出提醒。</div>`;
+      box.innerHTML = `<div class="remind-empty">${I18N.t('adm.remind.allSubmitted', { range: range })}</div>`;
       return;
     }
 
@@ -549,19 +550,18 @@
 
     // 個別 DM になったので、行ごとにチェックボックスを置く。
     // 「立刻試送」はここで選んだ人にだけ送る（全員に迷惑をかけないため）。
-    box.innerHTML = `<div class="remind-preview-head">${range} 尚未填完：${preview.targets.length} 人</div>` +
+    box.innerHTML = `<div class="remind-preview-head">${I18N.t('adm.remind.previewHead', { range: range, n: preview.targets.length })}</div>` +
       preview.targets.map(function (t) {
         const ok = canRemind[t.name];
         return `<label class="remind-row${ok ? '' : ' off'}">
           <input type="checkbox" class="rr-pick" value="${t.name}"${ok ? '' : ' disabled'}>
           <span class="rr-name">${t.name}</span>
-          <span class="rr-missing">還有 ${t.missing} 天沒填</span>
-          <span class="rr-mention${ok ? ' on' : ''}">${ok ? '可提醒' : '無法提醒'}</span>
+          <span class="rr-missing">${I18N.t('adm.remind.missingDays', { n: t.missing })}</span>
+          <span class="rr-mention${ok ? ' on' : ''}">${ok ? I18N.t('adm.remind.canRemind') : I18N.t('adm.remind.cannotRemind')}</span>
         </label>`;
       }).join('') +
       (preview.targets.some(function (t) { return !canRemind[t.name]; })
-        ? `<div class="remind-empty">「無法提醒」的人還沒用 LINE 開過排班頁，
-            系統不知道要傳給誰。請另外用口頭或群組告知他們開一次。</div>`
+        ? `<div class="remind-empty">${I18N.t('adm.remind.cannotRemindNote')}</div>`
         : '');
   }
 
@@ -578,45 +578,39 @@
     const required = [['Channel access token', line.tokenSet]];
     const done = required.every(function (r) { return r[1]; });
     const rows = required.concat([
-      ['LIFF（員工從 LINE 開班表）', !!line.loginReady],
-      ['提醒的 LINE 群組（綁定指令用）', line.targetSet],
-      ['Webhook 密鑰', line.webhookKeySet],
+      [I18N.t('adm.setup.liff'), !!line.loginReady],
+      [I18N.t('adm.setup.lineGroup'), line.targetSet],
+      [I18N.t('adm.setup.webhookKey'), line.webhookKeySet],
     ]);
 
     let html = rows.map(function (r) {
-      return `<div class="setup-row"><span>${r[0]}</span><b class="${r[1] ? 'ok' : 'ng'}">${r[1] ? '已設定' : '未設定'}</b></div>`;
+      return `<div class="setup-row"><span>${r[0]}</span><b class="${r[1] ? 'ok' : 'ng'}">${r[1] ? I18N.t('adm.setup.done') : I18N.t('adm.setup.notDone')}</b></div>`;
     }).join('');
 
     if (line.webhookUrl) {
-      html += `<div class="setup-hint">Webhook URL：<code class="wrap">${line.webhookUrl}</code></div>`;
+      html += `<div class="setup-hint">${I18N.t('adm.setup.webhookUrlLabel')}<code class="wrap">${line.webhookUrl}</code></div>`;
     }
     // WEBAPP_URL の形が違うと空で返る。LINE Login が 400 になる原因なので明示する
     html += line.callbackUrl
-      ? `<div class="setup-hint">LINE Login 的 callback URL：<code class="wrap">${line.callbackUrl}</code></div>`
-      : `<div class="setup-hint is-warn"><span class="i i-alert" aria-hidden="true"></span>Script Properties 的
-          <code>WEBAPP_URL</code> 是空的或格式不對，LINE Login 會失敗。
-          要填 <code>script.google.com/macros/s/…/exec</code>
-          （不是在瀏覽器打開後網址列上的 googleusercontent 網址）。</div>`;
+      ? `<div class="setup-hint">${I18N.t('adm.setup.callbackUrlLabel')}<code class="wrap">${line.callbackUrl}</code></div>`
+      : `<div class="setup-hint is-warn"><span class="i i-alert" aria-hidden="true"></span>${I18N.t('adm.setup.webappUrlWarn')}</div>`;
     if (!done) {
-      html += `<div class="setup-hint">設定步驟見 <code>docs/LINE-REMINDER.md</code>。Channel access token 設好之後才能打開自動提醒。</div>`;
+      html += `<div class="setup-hint">${I18N.t('adm.setup.stepsNote')}</div>`;
     } else {
       html += `<div class="setup-hint">
-        提醒是一對一私訊，所以沒用過 LIFF 的人收不到（名單上會標「無法提醒」）。目前已連結 ${line.linkedCount || 0} 人。<br>
-        ${line.loginReady
-          ? '請員工從 LINE 的選單開一次排班頁，開過就會自動連結。'
-          : '設定 LINE Login 之後，員工就能在員工頁自己按一顆按鈕完成連結；' +
-            '在那之前只能請他們在群組裡傳「綁定 你的姓名」。'}
+        ${I18N.t('adm.setup.remindExplain1', { n: line.linkedCount || 0 })}<br>
+        ${line.loginReady ? I18N.t('adm.setup.remindExplainA') : I18N.t('adm.setup.remindExplainB')}
       </div>`;
     }
     if (res && res.lastSent) {
-      html += `<div class="setup-hint">上次送出：${new Date(res.lastSent).toLocaleString()}</div>`;
+      html += `<div class="setup-hint">${I18N.t('adm.setup.lastSent')}${new Date(res.lastSent).toLocaleString()}</div>`;
     }
     $('remindSetup').innerHTML = html;
   }
 
   $('remindSave').onclick = async function () {
     remindBusy(true);
-    setRemindMsg('', '儲存中…');
+    setRemindMsg('', I18N.t('common.saving'));
     const res = await Auth.post({
       action: 'setReminderConfig',
       enabled: $('remindEnabled').checked,
@@ -631,40 +625,37 @@
     }
     const cfg = res.config || {};
     $('remindStatus').textContent = cfg.enabled
-      ? `每${weekdayLabel(cfg.weekday)} ${cfg.hour} 時台`
-      : '目前未啟用';
+      ? I18N.t('adm.remind.statusEnabled', { weekday: weekdayLabel(cfg.weekday), hour: cfg.hour })
+      : I18N.t('adm.remind.statusDisabled');
     setRemindMsg('ok', cfg.enabled
-      ? `已設定：每${weekdayLabel(cfg.weekday)} ${cfg.hour} 時台自動提醒`
-      : '已關閉自動提醒');
+      ? I18N.t('adm.remind.savedEnabled', { weekday: weekdayLabel(cfg.weekday), hour: cfg.hour })
+      : I18N.t('adm.remind.savedDisabled'));
   };
 
   $('remindTestBtn').onclick = async function () {
     // 試送で全員に本物の催促が飛ぶと迷惑なので、勾選した人だけに送る
     const names = pickedForTest();
     if (!names.length) {
-      setRemindMsg('warn', '請先在上面的名單勾選 1～2 位當作試送對象。');
+      setRemindMsg('warn', I18N.t('adm.remind.pickFirst'));
       return;
     }
-    if (!confirm(`現在就傳提醒給這 ${names.length} 位：\n\n${names.join('\n')}\n\n` +
-      '這是真的私訊，不是預覽。要繼續嗎？')) return;
+    if (!confirm(I18N.t('adm.remind.confirmSend', { n: names.length, names: names.join('\n') }))) return;
 
     remindBusy(true);
-    setRemindMsg('', '傳送中…');
+    setRemindMsg('', I18N.t('common.sending'));
     const res = await Auth.post({ action: 'sendReminderTest', names: names });
     remindBusy(false);
 
     if (!res.ok) {
-      setRemindMsg('error', '傳送失敗：' + Auth.describeError(res.error) +
+      setRemindMsg('error', I18N.t('adm.sendFailed') + Auth.describeError(res.error) +
         (res.detail ? `（${res.detail}）` : ''));
       return;
     }
     if (res.skipped === 'all_submitted') {
-      setRemindMsg('ok', '全員都填完了，所以沒有送出訊息。');
+      setRemindMsg('ok', I18N.t('adm.remind.allSubmittedNoSend'));
     } else {
       // push は「友だちでない相手」にも 200 を返すので、届いたことは保証できない
-      setRemindMsg('ok',
-        `已傳給 ${(res.sentTo || []).length} 位：${(res.sentTo || []).join('、')}。` +
-        `請向對方確認真的有收到 —— 沒加官方帳號好友的話，LINE 不會報錯但訊息不會出現。`);
+      setRemindMsg('ok', I18N.t('adm.remind.sentResult', { n: (res.sentTo || []).length, names: (res.sentTo || []).join('、') }));
     }
     await loadReminder();
   };
@@ -685,28 +676,28 @@
   function renderNotify(notify) {
     const linked = !!(notify && notify.linked);
 
-    $('notifyStatus').textContent = linked ? '已開啟' : '未設定';
-    $('notifyState').textContent = linked ? '已連結，會通知到你的 LINE' : '尚未連結';
+    $('notifyStatus').textContent = linked ? I18N.t('adm.notify.on') : I18N.t('adm.notify.notSet');
+    $('notifyState').textContent = linked ? I18N.t('adm.notify.linkedState') : I18N.t('adm.notify.notLinked');
     $('notifyDesc').textContent = linked && notify.email
-      ? `目前的收件帳號：${notify.email}`
-      : '員工按下「送出班表」時，用官方帳號通知你的個人 LINE。';
+      ? I18N.t('adm.notify.currentAccount', { email: notify.email })
+      : I18N.t('adm.notify.desc');
     $('notifyBadge').className = 'line-badge' + (linked ? ' on' : '');
     $('notifyLinkBtn').style.display = linked ? 'none' : 'block';
     $('notifyActions').style.display = linked ? 'flex' : 'none';
   }
 
   $('notifyLinkBtn').onclick = async function () {
-    if (isDemoMode) { setNotifyMsg('warn', '示範模式無法連結 LINE。'); return; }
+    if (isDemoMode) { setNotifyMsg('warn', I18N.t('adm.notify.demoCantLink')); return; }
 
     const btn = $('notifyLinkBtn');
     btn.disabled = true;
-    btn.textContent = '準備中…';
+    btn.textContent = I18N.t('common.preparing');
     setNotifyMsg('', '');
 
     const res = await Auth.get('startLineLink', { kind: 'admin' });
     if (!res.ok) {
       btn.disabled = false;
-      btn.textContent = '連結我的 LINE';
+      btn.textContent = I18N.t('adm.notify.linkBtn');
       setNotifyMsg('error', Auth.describeError(res.error));
       return;
     }
@@ -716,7 +707,7 @@
   $('notifyTestBtn').onclick = async function () {
     if (isDemoMode) return;
     $('notifyTestBtn').disabled = true;
-    setNotifyMsg('', '傳送中…');
+    setNotifyMsg('', I18N.t('common.sending'));
 
     const res = await Auth.post({ action: 'testAdminNotify' });
     $('notifyTestBtn').disabled = false;
@@ -728,12 +719,12 @@
     }
     // push は「友だちでない相手」にも 200 を返してしまうので、
     // 送れたことではなく「実際に届いたか」を本人に確かめてもらう
-    setNotifyMsg('ok', '已送出。請打開 LINE 確認有沒有收到；沒收到的話代表還沒加這個官方帳號為好友。');
+    setNotifyMsg('ok', I18N.t('adm.notify.testSent'));
   };
 
   $('notifyUnlinkBtn').onclick = async function () {
     if (isDemoMode) return;
-    if (!confirm('解除後就不會再收到員工送出排班的通知。要解除嗎？')) return;
+    if (!confirm(I18N.t('adm.notify.confirmUnlink'))) return;
 
     $('notifyUnlinkBtn').disabled = true;
     const res = await Auth.post({ action: 'unlinkAdminNotify' });
@@ -741,7 +732,7 @@
 
     if (!res.ok) { setNotifyMsg('error', Auth.describeError(res.error)); return; }
     renderNotify({ linked: false });
-    setNotifyMsg('ok', '已解除。');
+    setNotifyMsg('ok', I18N.t('adm.notify.unlinked'));
   };
 
   /* ---------------- init ---------------- */

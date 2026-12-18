@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -42,11 +42,18 @@
   員工用のフォームは liff-shift.html にある。
 -->
 <div class="phone">
+  <div class="lang-bar">
+    <div class="lang-switch">
+      <button type="button" data-lang="ja">日本語</button>
+      <button type="button" data-lang="zh">中文</button>
+    </div>
+  </div>
+
   <div class="noren">
-    <span class="demo-badge" id="demoBadge" style="display:none;">示範模式</span>
+    <span class="demo-badge" id="demoBadge" style="display:none;" data-i18n="common.demoBadge">デモモード</span>
     <p class="eyebrow">MOTONARI台北京站店</p>
-    <h1>排班系統</h1>
-    <p>員工請從 LINE 進入</p>
+    <h1 data-i18n="idx.h1">シフト管理システム</h1>
+    <p data-i18n="idx.lead">従業員の方は LINE からお入りください</p>
   </div>
 
   <div id="syncBanner" class="sync-banner"></div>
@@ -54,53 +61,54 @@
   <!-- ============ 員工向け：LINE へ案内（既定でこれが出る） ============ -->
   <div class="gate" id="staffGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">員工</p>
-      <h2>請從 LINE 填班表</h2>
-      <p class="gate-text">
-        免登入，直接在 LINE 填班表：打開店家 LINE 官方帳號，
-        點選選單裡的<b>「提交班表」</b>即可。
+      <p class="gate-eyebrow" data-i18n="idx.staffGate.eyebrow">従業員</p>
+      <h2 data-i18n="idx.staffGate.title">LINEからシフトを入力してください</h2>
+      <p class="gate-text" data-i18n-html="idx.staffGate.text">
+        ログイン不要で、LINE から直接シフトを入力できます：お店の LINE 公式アカウントを開き、
+        メニューの<b>「シフトを提出」</b>を選択してください。
       </p>
-      <a class="btn-line" id="openLiffBtn" href="#" style="display:none;">用 LINE 開啟班表</a>
-      <p class="gate-text" id="liffMissing" style="display:none;">
-        （系統還沒設定好 LINE 入口，請聯絡店長。）
+      <a class="btn-line" id="openLiffBtn" href="#" style="display:none;" data-i18n="idx.openLiffBtn">LINEでシフト画面を開く</a>
+      <p class="gate-text" id="liffMissing" style="display:none;" data-i18n="idx.liffMissing">
+        （LINEの入口がまだ設定されていません。店長に連絡してください。）
       </p>
-      <button class="btn-link" id="toAdminBtn">我是管理員，要看全員班表</button>
+      <button class="btn-link" id="toAdminBtn" data-i18n="idx.toAdminBtn">管理者です。全員のシフト表を見る</button>
     </div>
   </div>
 
   <!-- ============ 管理員向け：Google 登入 ============ -->
   <div class="gate" id="authGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">管理員登入</p>
-      <h2>請以管理員帳號登入</h2>
-      <p class="gate-text">
-        只有登記在 <code>ADMIN_EMAILS</code> 裡的 Google 帳號可以進入管理頁。
+      <p class="gate-eyebrow" data-i18n="idx.authGate.eyebrow">管理者ログイン</p>
+      <h2 data-i18n="idx.authGate.title">管理者アカウントでログインしてください</h2>
+      <p class="gate-text" data-i18n-html="idx.authGate.text">
+        <code>ADMIN_EMAILS</code> に登録されている Google アカウントのみ、管理ページに入ることができます。
       </p>
       <div class="gsi-slot" id="gsiButton"></div>
       <div class="gate-busy" id="authBusy" hidden>
         <span class="spinner" aria-hidden="true"></span>
-        <span id="authBusyText">登入中…</span>
+        <span id="authBusyText" data-i18n="idx.signingIn">ログイン中…</span>
       </div>
       <p class="gate-error" id="authError"></p>
-      <button class="btn-link" id="backToStaffBtn"><span class="i i-prev" aria-hidden="true"></span>我是員工</button>
+      <button class="btn-link" id="backToStaffBtn"><span class="i i-prev" aria-hidden="true"></span><span data-i18n="idx.backToStaffBtn">従業員です</span></button>
     </div>
   </div>
 
   <!-- ============ 管理員ではなかった ============ -->
   <div class="gate" id="denyGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">權限不符</p>
-      <h2>沒有管理權限</h2>
-      <p class="gate-text">
-        <b id="denyEmail"></b> 不在管理員名單內。<br>
-        如果你是員工，請改用 LINE 的選單填班表。
+      <p class="gate-eyebrow" data-i18n="idx.denyGate.eyebrow">権限がありません</p>
+      <h2 data-i18n="idx.denyGate.title">管理権限がありません</h2>
+      <p class="gate-text" data-i18n-html="idx.denyGate.text">
+        <b id="denyEmail"></b> は管理者名簿に登録されていません。<br>
+        従業員の方は、LINE のメニューからシフトを入力してください。
       </p>
-      <a class="btn-line" id="denyLiffBtn" href="#" style="display:none;">用 LINE 開啟班表</a>
-      <button class="btn-link" id="denySignOut">改用其他 Google 帳號登入</button>
+      <a class="btn-line" id="denyLiffBtn" href="#" style="display:none;" data-i18n="idx.openLiffBtn">LINEでシフト画面を開く</a>
+      <button class="btn-link" id="denySignOut" data-i18n="idx.denySignOut">別の Google アカウントでログインし直す</button>
     </div>
   </div>
 </div>
 
+<script src="js/i18n.js?v=20261218b"></script>
 <script src="js/config.js?v=20261218b"></script>
 <script src="js/auth.js?v=20261218b"></script>
 <script>
@@ -167,7 +175,7 @@
       return;
     }
 
-    setBusy(true, '登入成功，確認身分中…');
+    setBusy(true, I18N.t('idx.signInSuccessChecking'));
     try {
       const who = await Auth.whoami();
       setBusy(false);

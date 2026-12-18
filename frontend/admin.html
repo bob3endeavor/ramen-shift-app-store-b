@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -38,11 +38,18 @@
 <body class="admin-body">
 
 <div class="desk">
+  <div class="lang-bar">
+    <div class="lang-switch">
+      <button type="button" data-lang="ja">日本語</button>
+      <button type="button" data-lang="zh">中文</button>
+    </div>
+  </div>
+
   <div class="noren">
-    <span class="demo-badge" id="demoBadge" style="display:none;">示範模式</span>
-    <p class="eyebrow">MOTONARI台北京站店 ・ 管理員專用</p>
-    <h1>全員班表總覽</h1>
-    <p>唯讀畫面，修改請直接在 Google 試算表操作</p>
+    <span class="demo-badge" id="demoBadge" style="display:none;" data-i18n="common.demoBadge">デモモード</span>
+    <p class="eyebrow">MOTONARI台北京站店 ・ <span data-i18n="adm.eyebrowSuffix">管理者専用</span></p>
+    <h1 data-i18n="adm.h1">全員シフト一覧</h1>
+    <p data-i18n="adm.lead">閲覧専用画面です。変更は Google スプレッドシートで直接行ってください</p>
   </div>
 
   <div id="syncBanner" class="sync-banner"></div>
@@ -50,15 +57,15 @@
   <!-- ============ GATE A: 未登入 ============ -->
   <div class="gate" id="authGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">管理員登入</p>
-      <h2>請以管理員帳號登入</h2>
-      <p class="gate-text">
-        只有登記在 <code>ADMIN_EMAILS</code> 裡的 Google 帳號可以進入這個頁面。
+      <p class="gate-eyebrow" data-i18n="adm.authGate.eyebrow">管理者ログイン</p>
+      <h2 data-i18n="adm.authGate.title">管理者アカウントでログインしてください</h2>
+      <p class="gate-text" data-i18n-html="adm.authGate.text">
+        <code>ADMIN_EMAILS</code> に登録されている Google アカウントのみ、このページに入ることができます。
       </p>
       <div class="gsi-slot" id="gsiButton"></div>
       <div class="gate-busy" id="authBusy" hidden>
         <span class="spinner" aria-hidden="true"></span>
-        <span id="authBusyText">登入中…</span>
+        <span id="authBusyText" data-i18n="adm.signingIn">ログイン中…</span>
       </div>
       <p class="gate-error" id="authError"></p>
     </div>
@@ -67,14 +74,14 @@
   <!-- ============ GATE B: 非管理員 ============ -->
   <div class="gate" id="denyGate" style="display:none;">
     <div class="gate-card">
-      <p class="gate-eyebrow">權限不符</p>
-      <h2>沒有管理權限</h2>
-      <p class="gate-text">
-        <b id="denyEmail"></b> 不在管理員名單內。<br>
-        如果你是員工，請改用 LINE 的選單填寫自己的希望排班。
+      <p class="gate-eyebrow" data-i18n="adm.denyGate.eyebrow">権限がありません</p>
+      <h2 data-i18n="adm.denyGate.title">管理権限がありません</h2>
+      <p class="gate-text" data-i18n-html="adm.denyGate.text">
+        <b id="denyEmail"></b> は管理者名簿に登録されていません。<br>
+        従業員の方は、LINE のメニューからご自身の希望シフトを入力してください。
       </p>
-      <a class="btn-line" id="denyLiffBtn" href="#" style="display:none;">用 LINE 開啟班表</a>
-      <button class="btn-link" id="denySignOut">改用其他 Google 帳號登入</button>
+      <a class="btn-line" id="denyLiffBtn" href="#" style="display:none;" data-i18n="adm.openLiffBtn">LINEでシフト画面を開く</a>
+      <button class="btn-link" id="denySignOut" data-i18n="adm.denySignOut">別の Google アカウントでログインし直す</button>
     </div>
   </div>
 
@@ -84,83 +91,83 @@
     <div class="section">
       <div class="admin-bar">
         <div class="admin-me">
-          <span class="admin-badge">管理員</span>
+          <span class="admin-badge" data-i18n="adm.badge">管理者</span>
           <span class="me-email" id="meEmail"></span>
           <!-- 管理員兼員工のときだけ出る -->
           <a class="switch-link" id="toStaffLink" href="#" style="display:none;">
-            <span class="i i-prev" aria-hidden="true"></span>用 LINE 填自己的班表
+            <span class="i i-prev" aria-hidden="true"></span><span data-i18n="adm.toStaffLink">LINEで自分のシフトを入力する</span>
           </a>
         </div>
-        <button class="btn-link" id="signOutBtn">登出</button>
+        <button class="btn-link" id="signOutBtn" data-i18n="common.signOut">ログアウト</button>
       </div>
     </div>
 
     <!-- 期別切換（Q18/Q26: 14日固定ブロック。-1=前期 / 0=今期 / 1=次期） -->
     <div class="section">
-      <div class="section-title"><span class="num">01</span><h2>選擇期別</h2></div>
+      <div class="section-title"><span class="num">01</span><h2 data-i18n="adm.period.title">期間を選択</h2></div>
       <div class="week-nav">
-        <button class="week-btn" id="prevWeek"><span class="i i-prev" aria-hidden="true"></span>上一期</button>
+        <button class="week-btn" id="prevWeek"><span class="i i-prev" aria-hidden="true"></span><span data-i18n="adm.period.prev">前の期間</span></button>
         <span class="week-label" id="weekLabel">—</span>
-        <button class="week-btn" id="nextWeek">下一期<span class="i i-next" aria-hidden="true"></span></button>
+        <button class="week-btn" id="nextWeek"><span data-i18n="adm.period.next">次の期間</span><span class="i i-next" aria-hidden="true"></span></button>
         <div class="week-quick">
-          <button class="quick-btn" data-offset="-1">前期</button>
-          <button class="quick-btn" data-offset="0">今期</button>
-          <button class="quick-btn" data-offset="1">次期</button>
+          <button class="quick-btn" data-offset="-1" data-i18n="adm.period.quick.prev">前期</button>
+          <button class="quick-btn" data-offset="0" data-i18n="adm.period.quick.cur">今期</button>
+          <button class="quick-btn" data-offset="1" data-i18n="adm.period.quick.next">次期</button>
         </div>
       </div>
     </div>
 
     <!-- 全員班表（Q26: 14列は1枚の表に入らないため7日×2タブ） -->
     <div class="section">
-      <div class="section-title"><span class="num">02</span><h2>全員班表</h2><span class="sub" id="weekStatLabel"></span></div>
+      <div class="section-title"><span class="num">02</span><h2 data-i18n="adm.roster.title">全員シフト表</h2><span class="sub" id="weekStatLabel"></span></div>
       <div class="tab-bar" id="weekTabBar" role="tablist">
-        <button type="button" class="tab-btn is-on" role="tab" aria-selected="true">第1週</button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false">第2週</button>
+        <button type="button" class="tab-btn is-on" role="tab" aria-selected="true" data-i18n="adm.week1">第1週</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-i18n="adm.week2">第2週</button>
       </div>
       <div class="preview-wrap"><table class="matrix admin-matrix" id="matrixTable"></table></div>
       <div class="sheet-link-row" id="sheetLinkRow" style="display:none;">
         <a id="sheetLink" href="#" target="_blank" rel="noopener">
-          <span class="i i-link" aria-hidden="true"></span>在 Google 試算表開啟這份班表
+          <span class="i i-link" aria-hidden="true"></span><span data-i18n="adm.sheetLink">この表を Google スプレッドシートで開く</span>
         </a>
-        <span class="sheet-link-note">要修改班表請直接在試算表操作</span>
+        <span class="sheet-link-note" data-i18n="adm.sheetLinkNote">シフト表の変更はスプレッドシートで直接行ってください</span>
       </div>
     </div>
 
     <!-- LINE 催繳提醒 -->
     <div class="section">
       <div class="section-title">
-        <span class="num">03</span><h2>LINE 催繳提醒</h2>
-        <span class="sub" id="remindStatus">讀取中…</span>
+        <span class="num">03</span><h2 data-i18n="adm.remind.title">LINE 催促リマインダー</h2>
+        <span class="sub" id="remindStatus" data-i18n="common.loading">読み込み中…</span>
       </div>
 
       <div class="remind-card">
         <label class="remind-switch">
           <input type="checkbox" id="remindEnabled">
-          <span>每週自動私訊提醒「下週還沒填完」的人</span>
+          <span data-i18n="adm.remind.toggleLabel">毎週自動で「来週分が未入力」の人に個別メッセージを送る</span>
         </label>
 
         <div class="remind-fields">
           <label class="remind-field">
-            <span class="rf-label">星期</span>
+            <span class="rf-label" data-i18n="adm.remind.weekdayLabel">曜日</span>
             <select id="remindWeekday"></select>
           </label>
           <label class="remind-field">
-            <span class="rf-label">時段</span>
+            <span class="rf-label" data-i18n="adm.remind.hourLabel">時間帯</span>
             <select id="remindHour"></select>
           </label>
         </div>
-        <p class="remind-hint" id="remindHint">
-          只要下週七天裡有任何一格沒填就會收到私訊（填「排休」也算填了）。同事之間看不到彼此。
+        <p class="remind-hint" id="remindHint" data-i18n="adm.remind.hint">
+          来週7日間のうち1日でも未入力があれば個別メッセージが届きます（「休み」と入力済みでも入力済み扱いになります）。従業員同士はお互いの状況を見ることはできません。
         </p>
 
-        <button class="btn-primary" id="remindSave">儲存設定</button>
+        <button class="btn-primary" id="remindSave" data-i18n="adm.saveSettings">設定を保存</button>
         <p class="remind-msg" id="remindMsg"></p>
       </div>
 
       <div class="remind-preview" id="remindPreview"></div>
 
       <div class="remind-actions">
-        <button class="btn-link" id="remindTestBtn">試送給勾選的人</button>
+        <button class="btn-link" id="remindTestBtn" data-i18n="adm.remind.testBtn">チェックした人に試送信</button>
       </div>
 
       <div class="note" id="remindSetup"></div>
@@ -169,31 +176,29 @@
     <!-- 提交通知 -->
     <div class="section">
       <div class="section-title">
-        <span class="num">04</span><h2>提交通知</h2>
-        <span class="sub" id="notifyStatus">讀取中…</span>
+        <span class="num">04</span><h2 data-i18n="adm.notify.title">提出通知</h2>
+        <span class="sub" id="notifyStatus" data-i18n="common.loading">読み込み中…</span>
       </div>
 
       <div class="remind-card">
         <div class="line-info">
           <span class="line-badge" id="notifyBadge">LINE</span>
           <div class="line-text">
-            <b id="notifyState">尚未連結</b>
-            <span id="notifyDesc">員工按下「送出班表」時，用官方帳號通知你的個人 LINE。</span>
+            <b id="notifyState" data-i18n="adm.notify.notLinked">未連携</b>
+            <span id="notifyDesc" data-i18n="adm.notify.desc">従業員が「シフトを提出」を押すと、公式アカウントからあなたの個人 LINE に通知します。</span>
           </div>
         </div>
-        <button class="btn-line" id="notifyLinkBtn">連結我的 LINE</button>
+        <button class="btn-line" id="notifyLinkBtn" data-i18n="adm.notify.linkBtn">自分の LINE と連携する</button>
         <div class="remind-actions" id="notifyActions" style="display:none;">
-          <button class="btn-link" id="notifyTestBtn">發送測試通知</button>
-          <button class="btn-link" id="notifyUnlinkBtn">解除</button>
+          <button class="btn-link" id="notifyTestBtn" data-i18n="adm.notify.testBtn">テスト通知を送信</button>
+          <button class="btn-link" id="notifyUnlinkBtn" data-i18n="adm.notify.unlink">連携を解除</button>
         </div>
         <p class="remind-msg" id="notifyMsg"></p>
       </div>
 
       <div class="note is-warn">
         <span class="i i-alert" aria-hidden="true"></span>
-        <span>你必須先把這個官方帳號<b>加為好友</b>，訊息才會送到。
-        沒加好友的話 LINE 不會報錯，只是訊息默默不會出現，
-        所以連結完請務必按一次「發送測試通知」確認。</span>
+        <span data-i18n-html="adm.notify.warnNote">この公式アカウントを<b>友だち追加</b>していないとメッセージは届きません。友だち追加していなくても LINE 側はエラーを返さず、ただ何も届かないだけなので、連携後は必ず一度「テスト通知を送信」で確認してください。</span>
       </div>
     </div>
 
@@ -204,16 +209,14 @@
       <details class="fold">
         <summary class="fold-summary">
           <span class="num">05</span>
-          <span class="fold-title">員工帳號綁定狀態</span>
+          <span class="fold-title" data-i18n="adm.roster2.title">従業員アカウント連携状況</span>
           <span class="fold-sub" id="rosterSheetLabel"></span>
         </summary>
         <div class="fold-body">
           <div class="roster-list" id="rosterList"></div>
           <div class="note">
             <span class="i i-info" aria-hidden="true"></span>
-            <span>Email 是員工第一次 Google 登入時自動寫入試算表 C 欄的（該欄在試算表上
-            預設隱藏）。顯示「尚未綁定」代表這位員工還沒用 Google 登入過 ——
-            從 LINE 進來的員工不需要 Email，所以這裡空著是正常的。</span>
+            <span data-i18n="adm.roster2.note">メールアドレスは従業員が初めて Google でログインしたときに自動的にスプレッドシートのC列へ書き込まれます（この列はスプレッドシート上では既定で非表示です）。「未連携」と表示されている場合、その従業員はまだ Google でログインしていないということです —— LINE から利用する従業員はメールアドレスが不要なので、空欄のままで正常です。</span>
           </div>
         </div>
       </details>
@@ -221,6 +224,7 @@
   </div>
 </div>
 
+<script src="js/i18n.js?v=20261218b"></script>
 <script src="js/config.js?v=20261218b"></script>
 <script src="js/demo-data.js?v=20261218b"></script>
 <script src="js/auth.js?v=20261218b"></script>
