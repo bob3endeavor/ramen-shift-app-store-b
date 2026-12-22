@@ -1,5 +1,5 @@
 /**
- * Ming Ramen Bar 排班意願申請 - 前端連線設定
+ * MOTONARI 夜間飛行 排班意願申請 - 前端連線設定
  * -----------------------------------------------------------
  * 部署 apps-script/Code.gs 為 Web App 後，把網址與 token 貼在這裡，
  * 並填入 Google Cloud Console 建立的 OAuth 網頁用戶端 ID。

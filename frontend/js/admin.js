@@ -1,5 +1,5 @@
 /**
- * Ming Ramen Bar - 管理員頁邏輯（admin.html）
+ * MOTONARI 夜間飛行 - 管理員頁邏輯（admin.html）
  * 依賴載入順序：i18n.js -> config.js -> demo-data.js -> auth.js -> admin.js
  *
  * 管理員資格完全由後端判斷（Email 是否在 Script Properties 的

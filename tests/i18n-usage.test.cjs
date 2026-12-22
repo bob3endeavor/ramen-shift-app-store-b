@@ -125,9 +125,9 @@ test('liff.submitBar.count は ja/zh とも <b> で氏名と日数を強調す�
  */
 test('<title> は店名はそのまま、サフィックスは日本語既定になっている', () => {
   const expected = {
-    'index.html': 'MOTONARI台北京站店｜シフト管理システム',
-    'admin.html': 'MOTONARI台北京站店｜シフト管理（管理者）',
-    'liff-shift.html': 'MOTONARI台北京站店｜シフト希望申請',
+    'index.html': 'MOTONARI 夜間飛行｜シフト管理システム',
+    'admin.html': 'MOTONARI 夜間飛行｜シフト管理（管理者）',
+    'liff-shift.html': 'MOTONARI 夜間飛行｜シフト希望申請',
   };
   Object.keys(expected).forEach((name) => {
     const src = fs.readFileSync(path.join(FRONTEND, name), 'utf8');

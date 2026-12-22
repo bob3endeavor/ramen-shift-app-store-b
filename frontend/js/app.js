@@ -1,5 +1,5 @@
 /**
- * Ming Ramen Bar 排班意願申請 - 前端主邏輯（員工頁）
+ * MOTONARI 夜間飛行 排班意願申請 - 前端主邏輯（員工頁）
  * 依賴載入順序：i18n.js -> config.js -> demo-data.js -> auth.js -> pay-sim.js -> app.js
  *
  * 身分一律來自後端 whoami（Google ID Token 驗證後反查），

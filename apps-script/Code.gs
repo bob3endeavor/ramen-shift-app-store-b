@@ -1,5 +1,5 @@
 /**
- * Ming Ramen Bar - 排班意願申請 API
+ * MOTONARI 夜間飛行 - 排班意願申請 API
  * -----------------------------------------------------------
  * 這支 Apps Script 綁定員工排班試算表（從試算表的「擴充功能 > Apps Script」
  * 建立），提供前端 (frontend/) 讀取/寫入班表資料的 Web App API。
@@ -37,7 +37,7 @@ const SPREADSHEET_ID = '';
 
 /** 店名。ヘルスチェック応答（?action=ping）など、GAS 側が文面に出す唯一の箇所。
  *  変更するときは tools/set-store-name.mjs 実行後にここも揃っているか確認する。 */
-const STORE_NAME = 'Ming Ramen Bar';
+const STORE_NAME = 'MOTONARI 夜間飛行';
 
 const STAFF_START_ROW = 3;   // 員工資料從第 3 列開始
 const NAME_COL = 1;          // A 欄 = 姓名

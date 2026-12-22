@@ -1,5 +1,5 @@
 /**
- * Ming Ramen Bar - Google 登入與 API 呼叫的共用模組
+ * MOTONARI 夜間飛行 - Google 登入與 API 呼叫的共用模組
  * -----------------------------------------------------------
  * index.html（員工）與 admin.html（管理員）都載入這支。
  * 依賴 config.js (CONFIG / isConfigured / isAuthConfigured)，
